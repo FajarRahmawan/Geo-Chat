@@ -1,0 +1,17 @@
+[general]
+name=Geo-Chat
+qgisMinimumVersion=3.22
+qgisMaximumVersion=3.99
+description=Asisten AI berbasis OpenCode & 9Router untuk pengolahan data spasial dan manajemen layout peta di QGIS, termasuk generator Layout Peta Desa PerKa BIG No. 3/2016.
+version=1.1.0
+author=Fajar Rahmawan
+email=fajarrahmawan@petaalam.my.id
+homepage=https://www.petaalam.my.id
+about=Menghubungkan QGIS dengan OpenCode (Server/CLI) dan 9Router multi-model gateway untuk membantu analisis data vektor/raster, PyQGIS processing, dan manajemen Print Layout peta secara interaktif. Tab Layout menghasilkan Peta Desa standar PerKa BIG No. 3/2016 (A1/A0 Real & Custom, grid DMS/UTM ganda, dua inset, legenda, skala, metadata SRGI 2013, QPT).
+tracker=https://github.com/example/oc-asisten-qgis/issues
+repository=https://github.com/example/oc-asisten-qgis
+category=Plugins
+icon=icon.png
+experimental=False
+deprecated=False
+tags=ai,opencode,9router,assistant,processing,layout,pyqgis
