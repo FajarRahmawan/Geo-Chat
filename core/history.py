@@ -50,10 +50,10 @@ def new_conversation_id() -> str:
 
 def make_title(messages: List[Dict[str, str]]) -> str:
     for m in messages:
-        if m.get("speaker") == "Saya" and m.get("text", "").strip():
+        if m.get("speaker") in ("Saya", "Me") and m.get("text", "").strip():
             first = m["text"].strip().splitlines()[0]
             return first[:60] + ("..." if len(first) > 60 else "")
-    return "Percakapan baru"
+    return "New conversation"
 
 
 def list_conversations() -> List[dict]:
@@ -70,7 +70,7 @@ def get_conversation(conv_id: str) -> Optional[dict]:
 
 
 def save_conversation(conv_id: str, messages: List[Dict[str, str]]) -> None:
-    if not any(m.get("speaker") == "Saya" for m in messages):
+    if not any(m.get("speaker") in ("Saya", "Me") for m in messages):
         return
     items = [c for c in _load_all() if c.get("id") != conv_id]
     existing_created = time.time()

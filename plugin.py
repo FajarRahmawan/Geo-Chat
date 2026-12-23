@@ -5,7 +5,10 @@ import os
 
 from qgis.PyQt.QtCore import Qt
 from qgis.PyQt.QtGui import QIcon
-from qgis.PyQt.QtWidgets import QAction
+try:
+    from qgis.PyQt.QtGui import QAction
+except ImportError:
+    from qgis.PyQt.QtWidgets import QAction
 
 from .ui.dock_widget import OCAsistenDockWidget
 
@@ -44,9 +47,15 @@ class OCAsistenPlugin:
 
     def toggle_dock(self, checked: bool):
         if self.dock_widget is None:
-            self.dock_widget = OCAsistenDockWidget(self.iface, self.iface.mainWindow())
-            self.dock_widget.visibilityChanged.connect(self._on_dock_visibility_changed)
-            self.iface.addDockWidget(Qt.RightDockWidgetArea, self.dock_widget)
+            self.dock_widget = OCAsistenDockWidget(
+                self.iface, self.iface.mainWindow()
+            )
+            self.dock_widget.visibilityChanged.connect(
+                self._on_dock_visibility_changed
+            )
+            self.iface.addDockWidget(
+                Qt.DockWidgetArea.RightDockWidgetArea, self.dock_widget
+            )
 
         self.dock_widget.setVisible(checked)
         if checked:

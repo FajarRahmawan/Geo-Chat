@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Indonesian Dual-Coordinate Map Grid (Top/Right: DMS BT/LS, Bottom/Left: UTM mT/mU, Inside: Cross +)."""
+"""Indonesian Dual-Coordinate Map Grid (DMS BT/LS and UTM mT/mU, Cross +)."""
 
 import math
 from typing import Tuple
@@ -12,7 +12,8 @@ DMS_EXPRESSION = (
     "with_variable('m', floor(@m_rem), "
     "with_variable('s', round((@m_rem - @m) * 60), "
     "to_string(if(@s = 60, @d + if(@m = 59, 1, 0), @d)) || '° ' || "
-    "lpad(to_string(if(@s = 60, if(@m = 59, 0, @m + 1), @m)), 2, '0') || ''' ' || "
+    "lpad(to_string(if(@s = 60, if(@m = 59, 0, @m + 1), @m)), "
+    "2, '0') || ''' ' || "
     "lpad(to_string(if(@s = 60, 0, @s)), 2, '0') || '\" ' || "
     "if(@grid_axis = 'x', "
     "if(@grid_number >= 0, 'BT', 'BB'), "
@@ -20,7 +21,10 @@ DMS_EXPRESSION = (
     ")))))"
 )
 
-UTM_EXPRESSION = "to_string(round(@grid_number, 0)) || if(@grid_axis = 'x', ' mT', ' mU')"
+UTM_EXPRESSION = (
+    "to_string(round(@grid_number, 0)) "
+    "|| if(@grid_axis = 'x', ' mT', ' mU')"
+)
 
 
 def _nice_metric_interval(span_m: float, target_divs: int = 3) -> float:
@@ -73,7 +77,7 @@ def _extent_in_crs(map_item, target_crs) -> Tuple[float, float, float, float]:
 
 
 def detect_utm_crs(map_item):
-    """Detect the appropriate UTM CRS (WGS84 / SRGI2013) from the map extent center."""
+    """Detect appropriate UTM CRS (WGS84 / SRGI2013) from map extent center."""
     from qgis.core import QgsCoordinateReferenceSystem
 
     wgs84 = QgsCoordinateReferenceSystem("EPSG:4326")
@@ -92,7 +96,7 @@ def apply_indonesia_dual_grid(
     show_geo_lines: bool = True,
     replace_existing: bool = True,
 ) -> Tuple[str, str]:
-    """Apply Indonesian dual grid (Top/Right DMS BT/LS, Bottom/Left UTM mT/mU, Cross +).
+    """Apply Indonesian dual grid (Top/Right DMS, Bottom/Left UTM, Cross +).
 
     Returns (geo_crs_authid, utm_crs_authid).
     """
@@ -100,7 +104,6 @@ def apply_indonesia_dual_grid(
         QgsCoordinateReferenceSystem,
         QgsLineSymbol,
         QgsLayoutItemMapGrid,
-        QgsMarkerSymbol,
     )
     from qgis.PyQt.QtGui import QColor, QFont
 
@@ -113,13 +116,19 @@ def apply_indonesia_dual_grid(
     font_size = max(6, int(round(7.5 * k)))
     geo_crs = QgsCoordinateReferenceSystem("EPSG:4326")
     utm_crs = detect_utm_crs(map_item)
+    disp = QgsLayoutItemMapGrid.DisplayMode
+    side = QgsLayoutItemMapGrid.BorderSide
+    direction = QgsLayoutItemMapGrid.AnnotationDirection
+    fmt_custom = QgsLayoutItemMapGrid.AnnotationFormat.CustomFormat
 
     # --- 1. Grid Geografis (Top & Right: DMS BT / LS / LU) ---
     geo_grid = QgsLayoutItemMapGrid("Grid_Geografis_ID", map_item)
     geo_grid.setEnabled(True)
     geo_grid.setCrs(geo_crs)
     geo_grid.setStyle(
-        QgsLayoutItemMapGrid.Solid if show_geo_lines else QgsLayoutItemMapGrid.FrameAnnotationsOnly
+        QgsLayoutItemMapGrid.GridStyle.Solid
+        if show_geo_lines
+        else QgsLayoutItemMapGrid.GridStyle.FrameAnnotationsOnly
     )
     if show_geo_lines:
         line_sym = QgsLineSymbol.createSimple(
@@ -127,7 +136,7 @@ def apply_indonesia_dual_grid(
         )
         geo_grid.setLineSymbol(line_sym)
 
-    geo_grid.setFrameStyle(QgsLayoutItemMapGrid.ExteriorTicks)
+    geo_grid.setFrameStyle(QgsLayoutItemMapGrid.FrameStyle.ExteriorTicks)
     geo_grid.setFramePenSize(0.35 * k)
     geo_grid.setFramePenColor(QColor("#1E40AF"))
 
@@ -137,18 +146,18 @@ def apply_indonesia_dual_grid(
     geo_grid.setIntervalY(deg_interval)
 
     geo_grid.setAnnotationEnabled(True)
-    geo_grid.setAnnotationFormat(QgsLayoutItemMapGrid.CustomFormat)
+    geo_grid.setAnnotationFormat(fmt_custom)
     geo_grid.setAnnotationExpression(DMS_EXPRESSION)
     geo_grid.setAnnotationFont(QFont("Arial", font_size))
     geo_grid.setAnnotationFontColor(QColor("#1E3A8A"))
     geo_grid.setAnnotationFrameDistance(1.5 * k)
 
-    geo_grid.setAnnotationDisplay(QgsLayoutItemMapGrid.ShowAll, QgsLayoutItemMapGrid.Top)
-    geo_grid.setAnnotationDisplay(QgsLayoutItemMapGrid.ShowAll, QgsLayoutItemMapGrid.Right)
-    geo_grid.setAnnotationDisplay(QgsLayoutItemMapGrid.HideAll, QgsLayoutItemMapGrid.Left)
-    geo_grid.setAnnotationDisplay(QgsLayoutItemMapGrid.HideAll, QgsLayoutItemMapGrid.Bottom)
-    geo_grid.setAnnotationDirection(QgsLayoutItemMapGrid.Horizontal, QgsLayoutItemMapGrid.Top)
-    geo_grid.setAnnotationDirection(QgsLayoutItemMapGrid.Vertical, QgsLayoutItemMapGrid.Right)
+    geo_grid.setAnnotationDisplay(disp.ShowAll, side.Top)
+    geo_grid.setAnnotationDisplay(disp.ShowAll, side.Right)
+    geo_grid.setAnnotationDisplay(disp.HideAll, side.Left)
+    geo_grid.setAnnotationDisplay(disp.HideAll, side.Bottom)
+    geo_grid.setAnnotationDirection(direction.Horizontal, side.Top)
+    geo_grid.setAnnotationDirection(direction.Vertical, side.Right)
 
     map_item.grids().addGrid(geo_grid)
 
@@ -156,7 +165,7 @@ def apply_indonesia_dual_grid(
     utm_grid = QgsLayoutItemMapGrid("Grid_UTM_ID", map_item)
     utm_grid.setEnabled(True)
     utm_grid.setCrs(utm_crs)
-    utm_grid.setStyle(QgsLayoutItemMapGrid.Cross)
+    utm_grid.setStyle(QgsLayoutItemMapGrid.GridStyle.Cross)
     utm_grid.setCrossLength(3.2 * k)
 
     cross_sym = QgsLineSymbol.createSimple(
@@ -164,7 +173,7 @@ def apply_indonesia_dual_grid(
     )
     utm_grid.setLineSymbol(cross_sym)
 
-    utm_grid.setFrameStyle(QgsLayoutItemMapGrid.ExteriorTicks)
+    utm_grid.setFrameStyle(QgsLayoutItemMapGrid.FrameStyle.ExteriorTicks)
     utm_grid.setFramePenSize(0.35 * k)
     utm_grid.setFramePenColor(QColor("#0F172A"))
 
@@ -174,18 +183,18 @@ def apply_indonesia_dual_grid(
     utm_grid.setIntervalY(utm_interval)
 
     utm_grid.setAnnotationEnabled(True)
-    utm_grid.setAnnotationFormat(QgsLayoutItemMapGrid.CustomFormat)
+    utm_grid.setAnnotationFormat(fmt_custom)
     utm_grid.setAnnotationExpression(UTM_EXPRESSION)
     utm_grid.setAnnotationFont(QFont("Arial", font_size))
     utm_grid.setAnnotationFontColor(QColor("#0F172A"))
     utm_grid.setAnnotationFrameDistance(1.5 * k)
 
-    utm_grid.setAnnotationDisplay(QgsLayoutItemMapGrid.ShowAll, QgsLayoutItemMapGrid.Bottom)
-    utm_grid.setAnnotationDisplay(QgsLayoutItemMapGrid.ShowAll, QgsLayoutItemMapGrid.Left)
-    utm_grid.setAnnotationDisplay(QgsLayoutItemMapGrid.HideAll, QgsLayoutItemMapGrid.Top)
-    utm_grid.setAnnotationDisplay(QgsLayoutItemMapGrid.HideAll, QgsLayoutItemMapGrid.Right)
-    utm_grid.setAnnotationDirection(QgsLayoutItemMapGrid.Horizontal, QgsLayoutItemMapGrid.Bottom)
-    utm_grid.setAnnotationDirection(QgsLayoutItemMapGrid.Vertical, QgsLayoutItemMapGrid.Left)
+    utm_grid.setAnnotationDisplay(disp.ShowAll, side.Bottom)
+    utm_grid.setAnnotationDisplay(disp.ShowAll, side.Left)
+    utm_grid.setAnnotationDisplay(disp.HideAll, side.Top)
+    utm_grid.setAnnotationDisplay(disp.HideAll, side.Right)
+    utm_grid.setAnnotationDirection(direction.Horizontal, side.Bottom)
+    utm_grid.setAnnotationDirection(direction.Vertical, side.Left)
 
     map_item.grids().addGrid(utm_grid)
     map_item.updateBoundingRect()

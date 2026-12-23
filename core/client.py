@@ -1,18 +1,22 @@
-﻿# -*- coding: utf-8 -*-
+# -*- coding: utf-8 -*-
 """Client adapters for OpenCode (HTTP Server / CLI) and 9Router API."""
 
 import base64
 import json
+import logging
 import mimetypes
 import os
 import re
 import shutil
-import subprocess
+import subprocess  # nosec B404
 import urllib.error
+import urllib.parse
 import urllib.request
 import zipfile
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Dict, List, Optional, Tuple
+
+LOGGER = logging.getLogger("OCAsisten.Client")
 
 
 MODE_OPENCODE_SERVER = "opencode_server"
@@ -75,8 +79,10 @@ def _split_model_id(model_str: str) -> Tuple[Optional[str], Optional[str]]:
     return None, cleaned
 
 
-def resolve_opencode_executable(configured_path: str = "opencode") -> Optional[str]:
-    """Locate the native opencode.exe (avoiding .cmd newline truncation on Windows)."""
+def resolve_opencode_executable(
+    configured_path: str = "opencode",
+) -> Optional[str]:
+    """Locate native opencode.exe (avoiding .cmd truncation on Windows)."""
     candidate = (configured_path or "opencode").strip()
 
     if os.name == "nt":
@@ -84,13 +90,18 @@ def resolve_opencode_executable(configured_path: str = "opencode") -> Optional[s
         localappdata = os.environ.get("LOCALAPPDATA", "")
         userprofile = os.environ.get("USERPROFILE", "")
         native_candidates = [
-            os.path.join(appdata, "npm", "node_modules", "opencode-ai", "bin", "opencode.exe"),
+            os.path.join(
+                appdata, "npm", "node_modules",
+                "opencode-ai", "bin", "opencode.exe",
+            ),
             os.path.join(userprofile, ".opencode", "bin", "opencode.exe"),
             os.path.join(userprofile, ".bun", "bin", "opencode.exe"),
-            os.path.join(localappdata, "Programs", "opencode", "opencode.exe"),
+            os.path.join(
+                localappdata, "Programs", "opencode", "opencode.exe"
+            ),
         ]
-        # If user didn't specify a custom .exe, prefer native opencode.exe over .cmd/.ps1
-        if candidate.lower() in ("opencode", "opencode.cmd", "opencode.ps1"):
+        default_names = ("opencode", "opencode.cmd", "opencode.ps1")
+        if candidate.lower() in default_names:
             for path in native_candidates:
                 if path and os.path.exists(path):
                     return path
@@ -98,7 +109,11 @@ def resolve_opencode_executable(configured_path: str = "opencode") -> Optional[s
     if os.path.isabs(candidate) and os.path.exists(candidate):
         if os.name == "nt" and candidate.lower().endswith((".cmd", ".ps1")):
             native_sibling = os.path.join(
-                os.path.dirname(candidate), "node_modules", "opencode-ai", "bin", "opencode.exe"
+                os.path.dirname(candidate),
+                "node_modules",
+                "opencode-ai",
+                "bin",
+                "opencode.exe",
             )
             if os.path.exists(native_sibling):
                 return native_sibling
@@ -108,7 +123,11 @@ def resolve_opencode_executable(configured_path: str = "opencode") -> Optional[s
     if found:
         if os.name == "nt" and found.lower().endswith((".cmd", ".ps1")):
             native_sibling = os.path.join(
-                os.path.dirname(found), "node_modules", "opencode-ai", "bin", "opencode.exe"
+                os.path.dirname(found),
+                "node_modules",
+                "opencode-ai",
+                "bin",
+                "opencode.exe",
             )
             if os.path.exists(native_sibling):
                 return native_sibling
@@ -125,14 +144,17 @@ def resolve_opencode_executable(configured_path: str = "opencode") -> Optional[s
                 return path
     return None
 
+
 IMAGE_EXTS = (".png", ".jpg", ".jpeg", ".webp", ".gif")
 TEXT_EXTS = (
     ".txt", ".md", ".csv", ".tsv", ".json", ".geojson", ".py", ".xml", ".qml",
-    ".sld", ".html", ".htm", ".log", ".yaml", ".yml", ".ini", ".sql", ".prj", ".wkt",
+    ".sld", ".html", ".htm", ".log", ".yaml", ".yml", ".ini", ".sql", ".prj",
+    ".wkt",
 )
 ATTACH_FILE_FILTER = (
-    "Gambar & Dokumen (*.png *.jpg *.jpeg *.webp *.gif *.pdf *.docx *.txt *.md *.csv *.tsv "
-    "*.json *.geojson *.py *.xml *.qml *.sld *.html *.log *.yaml *.yml *.sql *.prj *.wkt);;Semua File (*.*)"
+    "Gambar & Dokumen (*.png *.jpg *.jpeg *.webp *.gif *.pdf *.docx *.txt "
+    "*.md *.csv *.tsv *.json *.geojson *.py *.xml *.qml *.sld *.html *.log "
+    "*.yaml *.yml *.sql *.prj *.wkt);;Semua File (*.*)"
 )
 MAX_ATTACH_BYTES = 15 * 1024 * 1024
 MAX_TEXT_CHARS = 60000
@@ -165,8 +187,10 @@ def _extract_pdf_text(path: str) -> str:
         return ""
 
 
-def prepare_attachments(paths: Optional[List[str]], keep_pdf_binary: bool = False) -> dict:
-    """Classify attachments into binary files (images/pdf) and inline text blocks."""
+def prepare_attachments(
+    paths: Optional[List[str]], keep_pdf_binary: bool = False
+) -> dict:
+    """Classify attachments into binary files and inline text blocks."""
     result: dict = {"files": [], "text": "", "names": [], "notes": []}
     blocks: List[str] = []
     for path in paths or []:
@@ -183,21 +207,30 @@ def prepare_attachments(paths: Optional[List[str]], keep_pdf_binary: bool = Fals
         try:
             if ext in IMAGE_EXTS:
                 with open(path, "rb") as fh:
+                    b64 = base64.b64encode(fh.read()).decode("ascii")
                     result["files"].append(
-                        {"name": name, "mime": mime, "b64": base64.b64encode(fh.read()).decode("ascii"), "path": path}
+                        {"name": name, "mime": mime, "b64": b64, "path": path}
                     )
                 continue
             if ext == ".pdf":
                 if keep_pdf_binary:
                     with open(path, "rb") as fh:
+                        b64 = base64.b64encode(fh.read()).decode("ascii")
                         result["files"].append(
-                            {"name": name, "mime": "application/pdf",
-                             "b64": base64.b64encode(fh.read()).decode("ascii"), "path": path}
+                            {
+                                "name": name,
+                                "mime": "application/pdf",
+                                "b64": b64,
+                                "path": path,
+                            }
                         )
                     continue
                 text = _extract_pdf_text(path)
                 if not text.strip():
-                    result["notes"].append(f"{name}: teks PDF tidak bisa dibaca (pasang pypdf atau pakai mode Gemini)")
+                    result["notes"].append(
+                        f"{name}: teks PDF tidak bisa dibaca "
+                        "(pasang pypdf atau pakai mode Gemini)"
+                    )
                     continue
             elif ext == ".docx":
                 text = _extract_docx_text(path)
@@ -212,12 +245,15 @@ def prepare_attachments(paths: Optional[List[str]], keep_pdf_binary: bool = Fals
             continue
         if len(text) > MAX_TEXT_CHARS:
             text = text[:MAX_TEXT_CHARS] + "\n...[dipotong]"
-        blocks.append(f"[Dokumen terlampir: {name}]\n{text}\n[Akhir dokumen: {name}]")
+        blocks.append(
+            f"[Dokumen terlampir: {name}]\n{text}\n[Akhir dokumen: {name}]"
+        )
     result["text"] = "\n\n".join(blocks)
     return result
 
+
 class AssistantClient:
-    """Unified client supporting OpenCode Server, OpenCode CLI, and 9Router Direct."""
+    """Unified client for OpenCode Server, OpenCode CLI, 9Router, Gemini."""
 
     def __init__(self, config: Optional[ClientConfig] = None):
         self.config = config or ClientConfig()
@@ -245,6 +281,8 @@ class AssistantClient:
         headers: Optional[Dict[str, str]] = None,
         timeout: Optional[int] = None,
     ) -> Tuple[int, str]:
+        if urllib.parse.urlparse(url).scheme not in ("http", "https"):
+            raise RuntimeError(f"Skema URL tidak diizinkan: {url}")
         req_headers = {"Accept": "application/json"}
         if headers:
             req_headers.update(headers)
@@ -254,14 +292,20 @@ class AssistantClient:
             req_headers["Content-Type"] = "application/json"
             data = json.dumps(payload).encode("utf-8")
 
-        req = urllib.request.Request(url, data=data, headers=req_headers, method=method)
+        req = urllib.request.Request(
+            url, data=data, headers=req_headers, method=method
+        )
         try:
-            with urllib.request.urlopen(req, timeout=timeout or self.config.timeout) as resp:
+            req_timeout = timeout or self.config.timeout
+            with urllib.request.urlopen(  # nosec B310
+                req, timeout=req_timeout
+            ) as resp:
                 body = resp.read().decode("utf-8", errors="replace")
                 return resp.status, body
         except urllib.error.HTTPError as err:
             err_body = err.read().decode("utf-8", errors="replace")
-            raise RuntimeError(f"HTTP {err.code}: {err_body or err.reason}") from err
+            detail = err_body or err.reason
+            raise RuntimeError(f"HTTP {err.code}: {detail}") from err
         except urllib.error.URLError as err:
             raise RuntimeError(f"Koneksi gagal ({url}): {err.reason}") from err
 
@@ -278,7 +322,8 @@ class AssistantClient:
     def _router9_headers(self) -> Dict[str, str]:
         headers: Dict[str, str] = {}
         if self.config.router9_api_key:
-            headers["Authorization"] = f"Bearer {self.config.router9_api_key.strip()}"
+            key = self.config.router9_api_key.strip()
+            headers["Authorization"] = f"Bearer {key}"
         return headers
 
     def fetch_models(self) -> Tuple[List[str], List[str]]:
@@ -289,7 +334,6 @@ class AssistantClient:
         models: List[str] = []
         warnings: List[str] = []
 
-        # 1. Query 9Router /v1/models (skip when in Gemini Direct mode)
         r9_v1 = _normalize_v1_url(self.config.router9_url)
         if r9_v1 and self.config.mode != MODE_GEMINI_DIRECT:
             try:
@@ -301,10 +345,11 @@ class AssistantClient:
                 )
                 data = json.loads(body)
                 items = data.get("data", []) if isinstance(data, dict) else []
+                oc_modes = (MODE_OPENCODE_SERVER, MODE_OPENCODE_CLI)
                 for item in items:
                     mid = item.get("id") if isinstance(item, dict) else None
                     if mid:
-                        if self.config.mode in (MODE_OPENCODE_SERVER, MODE_OPENCODE_CLI):
+                        if self.config.mode in oc_modes:
                             if not mid.startswith("9router/"):
                                 models.append(f"9router/{mid}")
                             models.append(mid)
@@ -313,22 +358,30 @@ class AssistantClient:
             except Exception as exc:
                 warnings.append(f"9Router ({r9_v1}/models): {exc}")
 
-        # 2. Query OpenCode CLI models if in opencode_cli mode
         if self.config.mode == MODE_OPENCODE_CLI:
             exe = resolve_opencode_executable(self.config.opencode_cli_path)
             if exe:
                 try:
                     cmd = (
-                        ["powershell", "-ExecutionPolicy", "Bypass", "-File", exe, "models"]
+                        [
+                            "powershell",
+                            "-ExecutionPolicy",
+                            "Bypass",
+                            "-File",
+                            exe,
+                            "models",
+                        ]
                         if exe.lower().endswith(".ps1")
                         else [exe, "models"]
                     )
-                    creation_flags = (
-                        subprocess.CREATE_NO_WINDOW
-                        if os.name == "nt" and hasattr(subprocess, "CREATE_NO_WINDOW")
-                        else 0
+                    has_no_win = (
+                        os.name == "nt"
+                        and hasattr(subprocess, "CREATE_NO_WINDOW")
                     )
-                    proc = subprocess.run(
+                    creation_flags = (
+                        subprocess.CREATE_NO_WINDOW if has_no_win else 0
+                    )
+                    proc = subprocess.run(  # nosec B603
                         cmd,
                         capture_output=True,
                         text=True,
@@ -343,31 +396,29 @@ class AssistantClient:
                             for line in (proc.stdout or "").splitlines()
                             if line.strip() and "/" in line
                         ]
-                        # Prioritize OpenCode's exact configured models (especially 9router/*)
                         models = cli_models + models
                 except Exception as exc:
                     warnings.append(f"OpenCode CLI models: {exc}")
 
-        # 3. Query Gemini API models if Gemini API Key is configured
         if self.config.gemini_api_key.strip():
             g_key = self.config.gemini_api_key.strip()
+            g_url = (
+                "https://generativelanguage.googleapis.com/v1beta/models"
+                f"?key={g_key}"
+            )
             try:
-                _, body = self._http_request(
-                    f"https://generativelanguage.googleapis.com/v1beta/models?key={g_key}",
-                    method="GET",
-                    timeout=10,
-                )
+                _, body = self._http_request(g_url, method="GET", timeout=10)
                 data = json.loads(body)
                 for item in data.get("models", []):
                     name = item.get("name", "")
                     methods = item.get("supportedGenerationMethods", [])
-                    if name.startswith("models/gemini") and "generateContent" in methods:
+                    is_gen = "generateContent" in methods
+                    if name.startswith("models/gemini") and is_gen:
                         short_name = name.replace("models/", "", 1)
                         models.append(short_name)
             except Exception as exc:
                 warnings.append(f"Gemini API: {exc}")
 
-        # 4. Query OpenCode server providers if in opencode_server mode
         if self.config.mode == MODE_OPENCODE_SERVER:
             oc_base = _normalize_base_url(self.config.opencode_url)
             if oc_base:
@@ -380,7 +431,9 @@ class AssistantClient:
                             timeout=10,
                         )
                         parsed = json.loads(body)
-                        providers = parsed.get("all", parsed.get("providers", parsed))
+                        providers = parsed.get(
+                            "all", parsed.get("providers", parsed)
+                        )
                         if isinstance(providers, list):
                             for prov in providers:
                                 if not isinstance(prov, dict):
@@ -389,15 +442,23 @@ class AssistantClient:
                                 pmodels = prov.get("models", {})
                                 if isinstance(pmodels, dict):
                                     for mid in pmodels.keys():
-                                        models.append(f"{pid}/{mid}" if pid else mid)
+                                        entry = f"{pid}/{mid}" if pid else mid
+                                        models.append(entry)
                         elif isinstance(providers, dict):
                             for pid, prov in providers.items():
-                                if isinstance(prov, dict) and isinstance(prov.get("models"), dict):
-                                    for mid in prov["models"].keys():
+                                pmodels = (
+                                    prov.get("models")
+                                    if isinstance(prov, dict)
+                                    else None
+                                )
+                                if isinstance(pmodels, dict):
+                                    for mid in pmodels.keys():
                                         models.append(f"{pid}/{mid}")
                         break
-                    except Exception:
-                        continue
+                    except Exception as exc:
+                        LOGGER.debug(
+                            "Provider endpoint %s gagal: %s", path, exc
+                        )
 
         # Deduplicate preserving order
         seen = set()
@@ -433,8 +494,9 @@ class AssistantClient:
                 primary_ok = True
                 notes.append(f"OpenCode CLI ditemukan: {exe}")
             else:
+                cli_p = self.config.opencode_cli_path
                 notes.append(
-                    f"OpenCode CLI '{self.config.opencode_cli_path}' tidak ditemukan di PATH."
+                    f"OpenCode CLI '{cli_p}' tidak ditemukan di PATH."
                 )
 
         elif self.config.mode == MODE_ROUTER9_DIRECT:
@@ -447,32 +509,44 @@ class AssistantClient:
                     timeout=8,
                 )
                 data = json.loads(body)
-                count = len(data.get("data", [])) if isinstance(data, dict) else 0
+                items = data.get("data", []) if isinstance(data, dict) else []
+                count = len(items)
                 primary_ok = True
-                notes.append(f"9Router API OK ({r9_v1}, {count} model tersedia)")
+                notes.append(
+                    f"9Router API OK ({r9_v1}, {count} model tersedia)"
+                )
             except Exception as exc:
                 notes.append(f"9Router API GAGAL ({r9_v1}): {exc}")
 
         elif self.config.mode == MODE_GEMINI_DIRECT:
             g_key = self.config.gemini_api_key.strip()
             if not g_key:
-                notes.append("Gemini API Key belum diisi. Klik 'Login Gemini (Buka Web)' terlebih dahulu.")
+                notes.append(
+                    "Gemini API Key belum diisi. "
+                    "Klik 'Login Gemini (Buka Web)' terlebih dahulu."
+                )
             else:
+                g_url = (
+                    "https://generativelanguage.googleapis.com/v1beta/models"
+                    f"?key={g_key}"
+                )
                 try:
                     _, body = self._http_request(
-                        f"https://generativelanguage.googleapis.com/v1beta/models?key={g_key}",
-                        method="GET",
-                        timeout=8,
+                        g_url, method="GET", timeout=8
                     )
                     data = json.loads(body)
                     count = len(data.get("models", []))
                     primary_ok = True
-                    notes.append(f"Gemini Direct API OK ({count} model tersedia)")
+                    notes.append(
+                        f"Gemini Direct API OK ({count} model tersedia)"
+                    )
                 except Exception as exc:
                     notes.append(f"Gemini Direct API GAGAL: {exc}")
 
-        # Also check 9Router availability as secondary info when using OpenCode
-        if self.config.mode != MODE_ROUTER9_DIRECT and self.config.router9_url:
+        if (
+            self.config.mode != MODE_ROUTER9_DIRECT
+            and self.config.router9_url
+        ):
             r9_v1 = _normalize_v1_url(self.config.router9_url)
             try:
                 _, body = self._http_request(
@@ -482,8 +556,8 @@ class AssistantClient:
                     timeout=6,
                 )
                 data = json.loads(body)
-                count = len(data.get("data", [])) if isinstance(data, dict) else 0
-                notes.append(f"9Router OK ({r9_v1}, {count} model)")
+                items = data.get("data", []) if isinstance(data, dict) else []
+                notes.append(f"9Router OK ({r9_v1}, {len(items)} model)")
             except Exception as exc:
                 notes.append(f"9Router belum terjangkau ({r9_v1}): {exc}")
 
@@ -498,14 +572,20 @@ class AssistantClient:
         """Send a prompt to the active backend and return ChatResult."""
         paths = attachments or []
         if self.config.mode == MODE_OPENCODE_SERVER:
-            return self._send_opencode_server(user_prompt, system_prompt, paths)
+            return self._send_opencode_server(
+                user_prompt, system_prompt, paths
+            )
         if self.config.mode == MODE_OPENCODE_CLI:
             return self._send_opencode_cli(user_prompt, system_prompt, paths)
         if self.config.mode == MODE_ROUTER9_DIRECT:
-            return self._send_router9_direct(user_prompt, system_prompt, paths)
+            return self._send_router9_direct(
+                user_prompt, system_prompt, paths
+            )
         if self.config.mode == MODE_GEMINI_DIRECT:
             return self._send_gemini_direct(user_prompt, system_prompt, paths)
-        return ChatResult(ok=False, error=f"Mode tidak dikenal: {self.config.mode}")
+        return ChatResult(
+            ok=False, error=f"Mode tidak dikenal: {self.config.mode}"
+        )
 
     def _ensure_opencode_session(self) -> str:
         if self._opencode_session_id:
@@ -521,12 +601,17 @@ class AssistantClient:
         data = json.loads(body)
         sid = data.get("id")
         if not sid:
-            raise RuntimeError(f"OpenCode tidak mengembalikan session id: {body[:300]}")
+            raise RuntimeError(
+                f"OpenCode tidak mengembalikan session id: {body[:300]}"
+            )
         self._opencode_session_id = sid
         return sid
 
     def _send_opencode_server(
-        self, user_prompt: str, system_prompt: str, attachments: Optional[List[str]] = None
+        self,
+        user_prompt: str,
+        system_prompt: str,
+        attachments: Optional[List[str]] = None,
     ) -> ChatResult:
         try:
             fresh_session = self._opencode_session_id is None
@@ -539,10 +624,17 @@ class AssistantClient:
             full_text = user_prompt
             if fresh_session and self._history:
                 lines = [
-                    f"{'Pengguna' if t['role'] == 'user' else 'Erza'}: {t['content']}"
+                    (
+                        f"{'Pengguna' if t['role'] == 'user' else 'Erza'}: "
+                        f"{t['content']}"
+                    )
                     for t in self._history[-16:]
                 ]
-                full_text = "Riwayat Percakapan Sebelumnya:\n" + "\n\n".join(lines) + f"\n\n---\n\n{user_prompt}"
+                joined = "\n\n".join(lines)
+                full_text = (
+                    f"Riwayat Percakapan Sebelumnya:\n{joined}"
+                    f"\n\n---\n\n{user_prompt}"
+                )
             if system_prompt and fresh_session:
                 full_text = f"{system_prompt}\n\n---\n\n{full_text}"
 
@@ -562,7 +654,10 @@ class AssistantClient:
 
             provider_id, model_id = _split_model_id(self.config.model)
             if provider_id and model_id:
-                payload["model"] = {"providerID": provider_id, "modelID": model_id}
+                payload["model"] = {
+                    "providerID": provider_id,
+                    "modelID": model_id,
+                }
 
             _, body = self._http_request(
                 f"{oc_base}/session/{sid}/message",
@@ -576,7 +671,6 @@ class AssistantClient:
             self._history.append({"role": "assistant", "content": text})
             return ChatResult(ok=True, text=text, raw=data)
         except Exception as exc:
-            # Reset session if server restarted or session expired
             self._opencode_session_id = None
             return ChatResult(ok=False, error=str(exc))
 
@@ -589,7 +683,9 @@ class AssistantClient:
             texts = [
                 p.get("text", "")
                 for p in parts
-                if isinstance(p, dict) and p.get("type") == "text" and p.get("text")
+                if isinstance(p, dict)
+                and p.get("type") == "text"
+                and p.get("text")
             ]
             if texts:
                 return "\n".join(texts).strip()
@@ -597,7 +693,8 @@ class AssistantClient:
         if isinstance(info, dict) and info.get("error"):
             err = info["error"]
             if isinstance(err, dict):
-                return f"[Error OpenCode] {err.get('message') or json.dumps(err)}"
+                detail = err.get("message") or json.dumps(err)
+                return f"[Error OpenCode] {detail}"
             return f"[Error OpenCode] {err}"
         if "text" in data and isinstance(data["text"], str):
             return data["text"].strip()
@@ -606,34 +703,46 @@ class AssistantClient:
         return json.dumps(data, indent=2, ensure_ascii=False)
 
     def _send_opencode_cli(
-        self, user_prompt: str, system_prompt: str, attachments: Optional[List[str]] = None
+        self,
+        user_prompt: str,
+        system_prompt: str,
+        attachments: Optional[List[str]] = None,
     ) -> ChatResult:
         att = prepare_attachments(attachments, keep_pdf_binary=True)
         if att["text"]:
             user_prompt = f"{user_prompt}\n\n{att['text']}"
         exe = resolve_opencode_executable(self.config.opencode_cli_path)
         if not exe:
+            cli_p = self.config.opencode_cli_path
             return ChatResult(
                 ok=False,
                 error=(
-                    f"Executable '{self.config.opencode_cli_path}' tidak ditemukan. "
+                    f"Executable '{cli_p}' tidak ditemukan. "
                     "Isi path lengkap di Pengaturan -> OpenCode CLI Path."
                 ),
             )
         history_block = ""
         if self._history:
             lines = [
-                f"{'Pengguna' if t['role'] == 'user' else 'Erza'}: {t['content']}"
+                (
+                    f"{'Pengguna' if t['role'] == 'user' else 'Erza'}: "
+                    f"{t['content']}"
+                )
                 for t in self._history[-16:]
             ]
-            history_block = "Riwayat Percakapan Sebelumnya:\n" + "\n\n".join(lines) + "\n\n---\n\n"
+            joined = "\n\n".join(lines)
+            history_block = (
+                f"Riwayat Percakapan Sebelumnya:\n{joined}\n\n---\n\n"
+            )
         combined_prompt = (
             f"{system_prompt}\n\n---\n\n{history_block}{user_prompt}"
             if system_prompt
             else f"{history_block}{user_prompt}"
         )
         if exe.lower().endswith(".ps1"):
-            cmd = ["powershell", "-ExecutionPolicy", "Bypass", "-File", exe, "run"]
+            cmd = [
+                "powershell", "-ExecutionPolicy", "Bypass", "-File", exe, "run"
+            ]
         else:
             cmd = [exe, "run"]
         if self.config.model.strip():
@@ -648,7 +757,7 @@ class AssistantClient:
             creation_flags = subprocess.CREATE_NO_WINDOW
 
         try:
-            proc = subprocess.run(
+            proc = subprocess.run(  # nosec B603
                 cmd,
                 capture_output=True,
                 text=True,
@@ -660,9 +769,10 @@ class AssistantClient:
             stdout = (proc.stdout or "").strip()
             stderr = (proc.stderr or "").strip()
             if proc.returncode != 0:
+                fallback = f"opencode run keluar dengan kode {proc.returncode}"
                 return ChatResult(
                     ok=False,
-                    error=stderr or stdout or f"opencode run keluar dengan kode {proc.returncode}",
+                    error=stderr or stdout or fallback,
                 )
             reply = stdout or stderr
             self._history.append({"role": "user", "content": user_prompt})
@@ -671,15 +781,23 @@ class AssistantClient:
         except FileNotFoundError:
             return ChatResult(
                 ok=False,
-                error=f"Executable '{exe}' tidak ditemukan. Pastikan opencode terpasang di PATH.",
+                error=(
+                    f"Executable '{exe}' tidak ditemukan. "
+                    "Pastikan opencode terpasang di PATH."
+                ),
             )
         except subprocess.TimeoutExpired:
-            return ChatResult(ok=False, error="Timeout saat menjalankan opencode run.")
+            return ChatResult(
+                ok=False, error="Timeout saat menjalankan opencode run."
+            )
         except Exception as exc:
             return ChatResult(ok=False, error=str(exc))
 
     def _send_router9_direct(
-        self, user_prompt: str, system_prompt: str, attachments: Optional[List[str]] = None
+        self,
+        user_prompt: str,
+        system_prompt: str,
+        attachments: Optional[List[str]] = None,
     ) -> ChatResult:
         att = prepare_attachments(attachments, keep_pdf_binary=False)
         if att["text"]:
@@ -690,21 +808,24 @@ class AssistantClient:
         if not self.config.model.strip():
             return ChatResult(
                 ok=False,
-                error="Pilih atau isi nama model 9Router terlebih dahulu (klik Refresh Model).",
+                error=(
+                    "Pilih atau isi nama model 9Router terlebih dahulu "
+                    "(klik Refresh Model)."
+                ),
             )
 
         messages: List[Dict[str, str]] = []
         if system_prompt:
             messages.append({"role": "system", "content": system_prompt})
-        # Keep last 12 turns to avoid blowing up context
         messages.extend(self._history[-24:])
         if att["files"]:
             content: list = [{"type": "text", "text": user_prompt}]
             for f in att["files"]:
+                data_url = f"data:{f['mime']};base64,{f['b64']}"
                 content.append(
                     {
                         "type": "image_url",
-                        "image_url": {"url": f"data:{f['mime']};base64,{f['b64']}"},
+                        "image_url": {"url": data_url},
                     }
                 )
             messages.append({"role": "user", "content": content})
@@ -726,7 +847,9 @@ class AssistantClient:
             data = json.loads(body)
             choices = data.get("choices", [])
             if not choices:
-                return ChatResult(ok=False, error=f"Respons 9Router kosong: {body[:300]}")
+                return ChatResult(
+                    ok=False, error=f"Respons 9Router kosong: {body[:300]}"
+                )
             msg = choices[0].get("message", {})
             text = (msg.get("content") or "").strip()
             self._history.append({"role": "user", "content": user_prompt})
@@ -736,7 +859,10 @@ class AssistantClient:
             return ChatResult(ok=False, error=str(exc))
 
     def _send_gemini_direct(
-        self, user_prompt: str, system_prompt: str, attachments: Optional[List[str]] = None
+        self,
+        user_prompt: str,
+        system_prompt: str,
+        attachments: Optional[List[str]] = None,
     ) -> ChatResult:
         att = prepare_attachments(attachments, keep_pdf_binary=True)
         if att["text"]:
@@ -745,7 +871,10 @@ class AssistantClient:
         if not g_key:
             return ChatResult(
                 ok=False,
-                error="Gemini API Key belum diisi. Buka tab Pengaturan dan klik 'Login Gemini (Buka Web)'.",
+                error=(
+                    "Gemini API Key belum diisi. Buka tab Pengaturan "
+                    "dan klik 'Login Gemini (Buka Web)'."
+                ),
             )
         model_id = self.config.model.strip() or "gemini-3.5-flash-lite"
         if "/" in model_id:
@@ -756,10 +885,14 @@ class AssistantClient:
         contents = []
         for turn in self._history[-20:]:
             role = "model" if turn["role"] == "assistant" else "user"
-            contents.append({"role": role, "parts": [{"text": turn["content"]}]})
+            contents.append(
+                {"role": role, "parts": [{"text": turn["content"]}]}
+            )
         user_parts: List[dict] = [{"text": user_prompt}]
         for f in att["files"]:
-            user_parts.append({"inlineData": {"mimeType": f["mime"], "data": f["b64"]}})
+            user_parts.append(
+                {"inlineData": {"mimeType": f["mime"], "data": f["b64"]}}
+            )
         contents.append({"role": "user", "parts": user_parts})
 
         payload: dict = {
@@ -769,15 +902,22 @@ class AssistantClient:
         if system_prompt:
             payload["systemInstruction"] = {"parts": [{"text": system_prompt}]}
 
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_id}:generateContent?key={g_key}"
+        url = (
+            "https://generativelanguage.googleapis.com/v1beta/models/"
+            f"{model_id}:generateContent?key={g_key}"
+        )
         try:
             _, body = self._http_request(url, method="POST", payload=payload)
             data = json.loads(body)
             candidates = data.get("candidates", [])
             if not candidates:
-                return ChatResult(ok=False, error=f"Respons Gemini kosong: {body[:300]}")
+                return ChatResult(
+                    ok=False, error=f"Respons Gemini kosong: {body[:300]}"
+                )
             parts = candidates[0].get("content", {}).get("parts", [])
-            text = "\n".join(p.get("text", "") for p in parts if p.get("text")).strip()
+            text = "\n".join(
+                p.get("text", "") for p in parts if p.get("text")
+            ).strip()
             self._history.append({"role": "user", "content": user_prompt})
             self._history.append({"role": "assistant", "content": text})
             return ChatResult(ok=True, text=text, raw=data)

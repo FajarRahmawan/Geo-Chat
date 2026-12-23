@@ -6,8 +6,9 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/QGIS-3.22%2B%20%7C%204.x-589632?style=for-the-badge&logo=qgis&logoColor=white" alt="QGIS">
-  <img src="https://img.shields.io/badge/Version-1.1.3-0284C7?style=for-the-badge" alt="Version">
-  <img src="https://img.shields.io/badge/License-Apache--2.0-F59E0B?style=for-the-badge" alt="License">
+  <img src="https://img.shields.io/badge/Version-1.1.5-0284C7?style=for-the-badge" alt="Version">
+  <img src="https://img.shields.io/badge/Language-ID%20%7C%20EN-0D9488?style=for-the-badge" alt="Language">
+  <img src="https://img.shields.io/badge/License-GPL--2.0--or--later-F59E0B?style=for-the-badge" alt="License">
   <img src="https://img.shields.io/badge/Python-PyQGIS-3776AB?style=for-the-badge&logo=python&logoColor=white" alt="PyQGIS">
 </p>
 
@@ -18,13 +19,29 @@
 </p>
 
 <p align="center">
-  Plugin QGIS interaktif dengan asisten AI <strong>Erza</strong> untuk otomatisasi <strong>PyQGIS</strong>, pengunduhan data geospasial nasional (<strong>BIG</strong>, <strong>BNPB InaRISK</strong>, dan <strong>BMKG</strong>), serta generator <strong>Layout Peta Desa</strong> standar <strong>PerKa BIG No. 3/2016</strong> lengkap dengan <strong>Grid Ganda Indonesia</strong>.
+  <strong>[EN]</strong> Interactive bilingual (<strong>ID | EN</strong>) QGIS plugin powered by AI assistant <strong>Erza</strong> for <strong>PyQGIS</strong> spatial data processing, national geospatial data download (<strong>BIG</strong>, <strong>BNPB InaRISK</strong>, <strong>BMKG</strong>), and standardized <strong>PerKa BIG No. 3/2016 Village Map Layout</strong> generation with <strong>Indonesian Dual Coordinate Grid</strong>.<br><br>
+  <strong>[ID]</strong> Plugin QGIS interaktif dwibahasa (<strong>ID | EN</strong>) dengan asisten AI <strong>Erza</strong> untuk otomatisasi <strong>PyQGIS</strong>, pengunduhan data geospasial nasional (<strong>BIG</strong>, <strong>BNPB InaRISK</strong>, dan <strong>BMKG</strong>), serta generator <strong>Layout Peta Desa</strong> standar <strong>PerKa BIG No. 3/2016</strong> lengkap dengan <strong>Grid Ganda Indonesia</strong>.
 </p>
 
 ---
 
+## Overview (English)
+
+**Geo-Chat** supports **QGIS 3.22+** and **QGIS 4.x** (Qt5 & Qt6 compatible) with instant **ID | EN** language switching in the header and Settings tab:
+
+1. **Assistant (`Erza`)**: Real-time QGIS project context awareness (CRS, canvas extent, vector/raster layers, fields), multimodal attachments (images, clipboard screenshots, PDF, DOCX, CSV, GeoJSON), persistent chat history, and one-click PyQGIS execution.
+2. **PyQGIS Editor & Executor**: Dedicated Python editor with preloaded `iface`, `qgis.core`, `processing`, and internal layout/geodata helpers plus `stdout`/`stderr` output console.
+3. **GeoDATA Downloader**: Download BIG base/thematic layers (DEMNAS, BATNAS, RBI Basemap, 7 KSP public categories), BNPB InaRISK disaster risk rasters, and BMKG CMAX weather radar & 30-minute lightning data directly into QGIS.
+4. **Layout Generator**: Standardized **PerKa BIG No. 3/2016 Village Map Layout** (`A1`/`A0` Custom & ISO) and one-click **Indonesian Dual Map Grid** (Top/Right Geographic DMS + Bottom/Left UTM + Cross `+`).
+5. **Settings & Multi-Backend**: Connect via **OpenCode HTTP Server**, **OpenCode CLI**, **9Router Direct API**, or **Google Gemini Direct API**.
+
+- **Plugin Homepage & Repository**: [https://github.com/FajarRahmawan/Geo-Chat](https://github.com/FajarRahmawan/Geo-Chat)
+- **Issue Tracker**: [https://github.com/FajarRahmawan/Geo-Chat/issues](https://github.com/FajarRahmawan/Geo-Chat/issues)
+
+---
+
 > [!TIP]
-> **Geo-Chat** mendukung **QGIS 3.22+** hingga **QGIS 4.x** dan terintegrasi langsung ke panel dockable QGIS dengan 6 tab utama: **Asisten**, **PyQGIS**, **GeoDATA**, **Layout**, **Pengaturan**, dan **About**.
+> **Geo-Chat** mendukung **QGIS 3.22+** hingga **QGIS 4.x** dengan pilihan bahasa **ID | EN** langsung dari tombol header maupun tab **Pengaturan / Settings**.
 
 ## Fitur Utama
 
@@ -157,4 +174,4 @@ Laporkan bug atau ajukan saran fitur melalui [GitHub Issues](https://github.com/
 
 ## Lisensi
 
-Dirilis di bawah lisensi **Apache-2.0**. Lihat file [`LICENSE`](LICENSE) untuk detail lengkap.
+Dirilis di bawah lisensi **GPL-2.0-or-later**. Lihat file [`LICENSE`](LICENSE) untuk detail lengkap.

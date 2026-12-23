@@ -2,11 +2,14 @@
 """Extracts and executes PyQGIS code blocks safely inside QGIS."""
 
 import io
+import logging
 import re
 import traceback
 from contextlib import redirect_stderr, redirect_stdout
 from dataclasses import dataclass
 from typing import List
+
+LOGGER = logging.getLogger("OCAsisten.Executor")
 
 
 _CODE_BLOCK_RE = re.compile(
@@ -34,44 +37,61 @@ def extract_python_blocks(text: str) -> List[str]:
 
 
 def build_pyqgis_namespace(iface) -> dict:
-    """Build a rich execution namespace with common PyQGIS & Layout classes."""
+    """Build execution namespace with common PyQGIS & Layout classes."""
     ns = {
         "__name__": "__oc_asisten__",
         "iface": iface,
     }
     try:
-        from . import big_downloader, indonesia_grid, perka_big_spec, peta_desa_layout
+        from . import (
+            big_downloader,
+            indonesia_grid,
+            perka_big_spec,
+            peta_desa_layout,
+        )
         ns["big_downloader"] = big_downloader
         ns["indonesia_grid"] = indonesia_grid
-        ns["apply_indonesia_dual_grid"] = indonesia_grid.apply_indonesia_dual_grid
+        ns["apply_indonesia_dual_grid"] = (
+            indonesia_grid.apply_indonesia_dual_grid
+        )
         ns["peta_desa_layout"] = peta_desa_layout
         ns["perka_big_spec"] = perka_big_spec
         ns["PerKaBIGSpec"] = perka_big_spec.PerKaBIGSpec
         ns["PetaDesaConfig"] = peta_desa_layout.PetaDesaConfig
-        ns["PetaDesaLayoutGenerator"] = peta_desa_layout.PetaDesaLayoutGenerator
-        ns["generate_peta_desa_layout"] = peta_desa_layout.generate_peta_desa_layout
+        ns["PetaDesaLayoutGenerator"] = (
+            peta_desa_layout.PetaDesaLayoutGenerator
+        )
+        ns["generate_peta_desa_layout"] = (
+            peta_desa_layout.generate_peta_desa_layout
+        )
         ns["recommend_scale"] = peta_desa_layout.recommend_scale
         ns["PAPER_LAYOUT_OPTIONS"] = peta_desa_layout.PAPER_LAYOUT_OPTIONS
-    except Exception:
-        pass
+    except Exception as exc:
+        LOGGER.debug("Layout helper import skipped: %s", exc)
 
     try:
         import processing  # type: ignore
         ns["processing"] = processing
-    except Exception:
-        pass
+    except Exception as exc:
+        LOGGER.debug("Processing import skipped: %s", exc)
 
     try:
         import qgis.core as qgis_core
         import qgis.utils as qgis_utils
-        from qgis.PyQt.QtCore import QVariant
+        from qgis.PyQt.QtCore import QMetaType
         from qgis.PyQt.QtGui import QColor, QFont
 
         ns["qgis_core"] = qgis_core
         ns["qgis_utils"] = qgis_utils
-        ns["QVariant"] = QVariant
+        ns["QMetaType"] = QMetaType
         ns["QColor"] = QColor
         ns["QFont"] = QFont
+        try:
+            from qgis.PyQt.QtCore import QVariant
+
+            ns["QVariant"] = QVariant
+        except ImportError:
+            pass
 
         symbols = [
             "QgsProject",
@@ -119,8 +139,8 @@ def build_pyqgis_namespace(iface) -> dict:
         for name in symbols:
             if hasattr(qgis_core, name):
                 ns[name] = getattr(qgis_core, name)
-    except Exception:
-        pass
+    except Exception as exc:
+        LOGGER.debug("QGIS core symbols skipped: %s", exc)
 
     return ns
 
@@ -128,20 +148,23 @@ def build_pyqgis_namespace(iface) -> dict:
 def execute_pyqgis(code: str, iface) -> ExecutionResult:
     """Execute PyQGIS code on the current thread and capture output/errors."""
     if not code or not code.strip():
-        return ExecutionResult(ok=False, error="Tidak ada kode untuk dijalankan.")
+        return ExecutionResult(
+            ok=False, error="Tidak ada kode untuk dijalankan."
+        )
 
     ns = build_pyqgis_namespace(iface)
     out_buf = io.StringIO()
     err_buf = io.StringIO()
 
     try:
+        compiled = compile(code, "<oc_asisten_pyqgis>", "exec")
         with redirect_stdout(out_buf), redirect_stderr(err_buf):
-            exec(compile(code, "<oc_asisten_pyqgis>", "exec"), ns, ns)
+            exec(compiled, ns, ns)  # nosec B102
         if iface is not None:
             try:
                 iface.mapCanvas().refresh()
-            except Exception:
-                pass
+            except Exception as exc:
+                LOGGER.debug("Canvas refresh skipped: %s", exc)
         return ExecutionResult(
             ok=True,
             stdout=out_buf.getvalue().strip(),

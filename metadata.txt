@@ -1,17 +1,18 @@
 [general]
 name=Geo-Chat
 qgisMinimumVersion=3.22
-qgisMaximumVersion=3.99
-description=Asisten AI berbasis OpenCode & 9Router untuk pengolahan data spasial dan manajemen layout peta di QGIS, termasuk generator Layout Peta Desa PerKa BIG No. 3/2016.
-version=1.1.0
+qgisMaximumVersion=4.99
+description=AI assistant (ID|EN) for QGIS spatial data processing, PerKa BIG No. 3/2016 map layout automation, and BIG/BNPB/BMKG geospatial download. | Asisten AI (ID|EN) untuk pengolahan data spasial QGIS, otomatisasi layout peta desa, dan unduhan data geospasial.
+version=1.1.5
 author=Fajar Rahmawan
 email=fajarrahmawan@petaalam.my.id
-homepage=https://www.petaalam.my.id
-about=Menghubungkan QGIS dengan OpenCode (Server/CLI) dan 9Router multi-model gateway untuk membantu analisis data vektor/raster, PyQGIS processing, dan manajemen Print Layout peta secara interaktif. Tab Layout menghasilkan Peta Desa standar PerKa BIG No. 3/2016 (A1/A0 Real & Custom, grid DMS/UTM ganda, dua inset, legenda, skala, metadata SRGI 2013, QPT).
-tracker=https://github.com/example/oc-asisten-qgis/issues
-repository=https://github.com/example/oc-asisten-qgis
+homepage=https://github.com/FajarRahmawan/Geo-Chat
+about=Geo-Chat connects QGIS (3.22+ and 4.x) to OpenCode, 9Router, or Google Gemini with bilingual UI (ID|EN) for PyQGIS execution, BIG/BNPB/BMKG geospatial downloads, and PerKa BIG No. 3/2016 map layout generation. | Geo-Chat menghubungkan QGIS (3.22+ dan 4.x) ke OpenCode, 9Router, atau Google Gemini dengan antarmuka dwibahasa (ID|EN) untuk eksekusi PyQGIS, unduhan data BIG/BNPB/BMKG, serta generator layout peta desa. External requirements: OpenCode/9Router server or a Google Gemini API key. Optional: pypdf for PDF text extraction.
+tracker=https://github.com/FajarRahmawan/Geo-Chat/issues
+repository=https://github.com/FajarRahmawan/Geo-Chat
 category=Plugins
 icon=icon.png
 experimental=False
 deprecated=False
-tags=ai,opencode,9router,assistant,processing,layout,pyqgis
+license=GPLv2
+tags=ai,opencode,9router,pyqgis,qgis4

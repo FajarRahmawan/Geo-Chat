@@ -1,11 +1,11 @@
 # -*- coding: utf-8 -*-
-"""Generator Layout Peta Desa standar PerKa BIG No. 3/2016 (port qgis-peta-desa)."""
+"""Generator Layout Peta Desa standar PerKa BIG No. 3/2016."""
 
 import logging
 import math
 import os
 from dataclasses import asdict, dataclass
-from typing import Dict, Optional, Tuple
+from typing import Dict, Tuple
 
 from qgis.core import (
     QgsApplication,
@@ -24,6 +24,7 @@ from qgis.core import (
     QgsLayoutItemShape,
     QgsLayoutPoint,
     QgsLayoutSize,
+    QgsLegendStyle,
     QgsLineSymbol,
     QgsPointXY,
     QgsPrintLayout,
@@ -39,6 +40,64 @@ from qgis.PyQt.QtGui import QColor, QFont
 from .perka_big_spec import PerKaBIGSpec
 
 LOGGER = logging.getLogger("OCAsisten.PetaDesaLayout")
+
+_LAYOUT_MM = getattr(
+    QgsUnitTypes, "LayoutUnit", QgsUnitTypes
+).LayoutMillimeters
+_DISTANCE_M = getattr(
+    QgsUnitTypes, "DistanceUnit", QgsUnitTypes
+).DistanceMeters
+_SHAPE_RECT = getattr(
+    QgsLayoutItemShape, "Shape", QgsLayoutItemShape
+).Rectangle
+_PIC_ZOOM = getattr(
+    QgsLayoutItemPicture, "ResizeMode", QgsLayoutItemPicture
+).Zoom
+_REF_MIDDLE = getattr(QgsLayoutItem, "ReferencePoint", QgsLayoutItem).Middle
+_GRID_ANN_FMT_CUSTOM = getattr(
+    QgsLayoutItemMapGrid, "AnnotationFormat", QgsLayoutItemMapGrid
+).CustomFormat
+_GRID_ANN_POS_OUTSIDE = getattr(
+    QgsLayoutItemMapGrid, "AnnotationPosition", QgsLayoutItemMapGrid
+).OutsideMapFrame
+_GRID_SIDE_TOP = getattr(
+    QgsLayoutItemMapGrid, "BorderSide", QgsLayoutItemMapGrid
+).Top
+_GRID_SIDE_BOTTOM = getattr(
+    QgsLayoutItemMapGrid, "BorderSide", QgsLayoutItemMapGrid
+).Bottom
+_GRID_SIDE_LEFT = getattr(
+    QgsLayoutItemMapGrid, "BorderSide", QgsLayoutItemMapGrid
+).Left
+_GRID_SIDE_RIGHT = getattr(
+    QgsLayoutItemMapGrid, "BorderSide", QgsLayoutItemMapGrid
+).Right
+_GRID_DIR_H = getattr(
+    QgsLayoutItemMapGrid, "AnnotationDirection", QgsLayoutItemMapGrid
+).Horizontal
+_GRID_DIR_V = getattr(
+    QgsLayoutItemMapGrid, "AnnotationDirection", QgsLayoutItemMapGrid
+).Vertical
+_GRID_FRAME_INTERIOR = getattr(
+    QgsLayoutItemMapGrid, "FrameStyle", QgsLayoutItemMapGrid
+).InteriorTicks
+_GRID_FRAME_EXTERIOR = getattr(
+    QgsLayoutItemMapGrid, "FrameStyle", QgsLayoutItemMapGrid
+).ExteriorTicks
+_GRID_STYLE_CROSS = getattr(
+    QgsLayoutItemMapGrid, "GridStyle", QgsLayoutItemMapGrid
+).Cross
+_GRID_DISPLAY_HIDE = getattr(
+    QgsLayoutItemMapGrid, "DisplayMode", QgsLayoutItemMapGrid
+).HideAll
+_GRID_DISPLAY_SHOW = getattr(
+    QgsLayoutItemMapGrid, "DisplayMode", QgsLayoutItemMapGrid
+).ShowAll
+_SCALE_SEG_FIXED = getattr(
+    QgsScaleBarSettings, "SegmentSizeMode", QgsScaleBarSettings
+).SegmentSizeFixed
+_LEGEND_STYLE = getattr(QgsLegendStyle, "Style", QgsLegendStyle)
+
 
 PAPER_SIZES_MM: Dict[str, Tuple[float, float]] = {
     "A0": (1189.0, 841.0),
@@ -127,7 +186,12 @@ def _resolve_paper(data: dict) -> Tuple[float, float, bool, bool, bool]:
     raw = str(data.get("ukuran_kertas") or "").strip()
     if raw:
         for key, (pw, ph, is_a0, is_real) in PAPER_LAYOUT_OPTIONS.items():
-            if raw == key or raw == PAPER_OPTION_LABELS[key] or raw.startswith(key):
+            matched = (
+                raw == key
+                or raw == PAPER_OPTION_LABELS[key]
+                or raw.startswith(key)
+            )
+            if matched:
                 return pw, ph, is_a0, is_real, False
 
     paper = str(data.get("paper_size") or "A1").upper()
@@ -145,7 +209,9 @@ def _resolve_paper(data: dict) -> Tuple[float, float, bool, bool, bool]:
     return pw, ph, is_a0, is_real, False
 
 
-def _resolve_geometry(page_w: float, page_h: float, is_a0: bool, generic: bool) -> dict:
+def _resolve_geometry(
+    page_w: float, page_h: float, is_a0: bool, generic: bool
+) -> dict:
     if is_a0:
         geometry = {
             "content_w": 1080.0,
@@ -186,10 +252,14 @@ def _resolve_geometry(page_w: float, page_h: float, is_a0: bool, generic: bool) 
     return geometry
 
 
-def _normalise(data: dict, page_w: float, page_h: float, is_a0: bool, geo: dict) -> dict:
+def _normalise(
+    data: dict, page_w: float, page_h: float, is_a0: bool, geo: dict
+) -> dict:
     cfg = dict(data)
     cfg["layout_name"] = str(cfg.get("layout_name") or "").strip()
-    cfg["nama_desa"] = str(cfg.get("nama_desa") or cfg.get("desa") or "NAMA DESA").strip()
+    cfg["nama_desa"] = str(
+        cfg.get("nama_desa") or cfg.get("desa") or "NAMA DESA"
+    ).strip()
     cfg["nama_kecamatan"] = str(
         cfg.get("nama_kecamatan") or cfg.get("kecamatan") or "NAMA KECAMATAN"
     ).strip()
@@ -199,15 +269,23 @@ def _normalise(data: dict, page_w: float, page_h: float, is_a0: bool, geo: dict)
     cfg["nama_provinsi"] = str(
         cfg.get("nama_provinsi") or cfg.get("provinsi") or "NAMA PROVINSI"
     ).strip()
-    cfg["tahun_peta"] = str(cfg.get("tahun_peta") or cfg.get("tahun") or "2026").strip()
+    cfg["tahun_peta"] = str(
+        cfg.get("tahun_peta") or cfg.get("tahun") or "2026"
+    ).strip()
     cfg["jenis_peta"] = str(
         cfg.get("jenis_peta") or cfg.get("theme") or "PETA ADMINISTRASI"
     ).strip().upper()
-    cfg["nomor_lembar"] = str(cfg.get("nomor_lembar") or "..................").strip()
+    cfg["nomor_lembar"] = str(
+        cfg.get("nomor_lembar") or ".................."
+    ).strip()
     cfg["kode_pos"] = str(cfg.get("kode_pos") or "").strip()
-    cfg["sumber_data"] = str(cfg.get("sumber_data") or "").strip() or DEFAULT_SUMBER_DATA
+    cfg["sumber_data"] = (
+        str(cfg.get("sumber_data") or "").strip() or DEFAULT_SUMBER_DATA
+    )
     cfg["catatan"] = str(cfg.get("catatan") or "").strip() or DEFAULT_CATATAN
-    cfg["jabatan_pengesah"] = str(cfg.get("jabatan_pengesah") or "Kepala Desa").strip()
+    cfg["jabatan_pengesah"] = str(
+        cfg.get("jabatan_pengesah") or "Kepala Desa"
+    ).strip()
     cfg["nama_pengesah"] = str(
         cfg.get("nama_pengesah") or "[NAMA KEPALA DESA]"
     ).strip()
@@ -270,8 +348,8 @@ def recommend_scale(iface=None, project=None, is_a0: bool = False) -> int:
         da.setSourceCrs(crs, project.transformContext())
         try:
             da.setEllipsoid(project.ellipsoid())
-        except Exception:
-            pass
+        except Exception as exc:
+            LOGGER.debug("setEllipsoid: %s", exc)
         width_m = da.measureLine(
             QgsPointXY(ext.xMinimum(), ext.yMinimum()),
             QgsPointXY(ext.xMaximum(), ext.yMinimum()),
@@ -297,7 +375,7 @@ def recommend_scale(iface=None, project=None, is_a0: bool = False) -> int:
 
 
 class PetaDesaLayoutGenerator:
-    """Engine PyQGIS presisi tinggi untuk Layout Peta Desa PerKa BIG No. 3/2016."""
+    """Engine PyQGIS untuk Layout Peta Desa PerKa BIG No. 3/2016."""
 
     def __init__(self, project=None, iface=None):
         self.project = project or QgsProject.instance()
@@ -307,10 +385,10 @@ class PetaDesaLayoutGenerator:
         self.font_scale = 1.0
 
     def mm_point(self, x: float, y: float):
-        return QgsLayoutPoint(x, y, QgsUnitTypes.LayoutMillimeters)
+        return QgsLayoutPoint(x, y, _LAYOUT_MM)
 
     def mm_size(self, w: float, h: float):
-        return QgsLayoutSize(w, h, QgsUnitTypes.LayoutMillimeters)
+        return QgsLayoutSize(w, h, _LAYOUT_MM)
 
     def add_box(
         self,
@@ -325,13 +403,14 @@ class PetaDesaLayoutGenerator:
         item_id=None,
     ):
         item = QgsLayoutItemShape(layout)
-        item.setShapeType(QgsLayoutItemShape.Rectangle)
+        item.setShapeType(_SHAPE_RECT)
         rgba = [int(c) for c in stroke_color.split(",")]
+        alpha = rgba[3] if len(rgba) > 3 else 255
         symbol = QgsFillSymbol.createSimple(
             {
                 "color": fill,
                 "outline_color": "{},{},{},{}".format(
-                    rgba[0], rgba[1], rgba[2], rgba[3] if len(rgba) > 3 else 255
+                    rgba[0], rgba[1], rgba[2], alpha
                 ),
                 "outline_width": str(outline_width * self.font_scale),
                 "outline_width_unit": "MM",
@@ -346,7 +425,15 @@ class PetaDesaLayoutGenerator:
         return item
 
     def add_line(
-        self, layout, x1, y1, x2, y2, stroke_width=0.5, stroke_color="0,169,230,255", item_id=None
+        self,
+        layout,
+        x1,
+        y1,
+        x2,
+        y2,
+        stroke_width=0.5,
+        stroke_color="0,169,230,255",
+        item_id=None,
     ):
         x1 += self.dx
         y1 += self.dy
@@ -355,12 +442,13 @@ class PetaDesaLayoutGenerator:
         w = max(abs(x2 - x1), 0.1)
         h = max(abs(y2 - y1), 0.1)
         item = QgsLayoutItemShape(layout)
-        item.setShapeType(QgsLayoutItemShape.Rectangle)
+        item.setShapeType(_SHAPE_RECT)
         cols = [int(c) for c in stroke_color.split(",")]
+        alpha = cols[3] if len(cols) > 3 else 255
         symbol = QgsFillSymbol.createSimple(
             {
                 "color": "{},{},{},{}".format(
-                    cols[0], cols[1], cols[2], cols[3] if len(cols) > 3 else 255
+                    cols[0], cols[1], cols[2], alpha
                 ),
                 "outline_style": "no",
                 "outline_width": "0",
@@ -369,7 +457,8 @@ class PetaDesaLayoutGenerator:
         item.setSymbol(symbol)
         layout.addLayoutItem(item)
         item.attemptMove(self.mm_point(min(x1, x2), min(y1, y2)))
-        item.attemptResize(self.mm_size(w, h if h > 0.1 else stroke_width * self.font_scale))
+        line_h = h if h > 0.1 else stroke_width * self.font_scale
+        item.attemptResize(self.mm_size(w, line_h))
         if item_id:
             item.setId(item_id)
         return item
@@ -377,8 +466,8 @@ class PetaDesaLayoutGenerator:
     def add_picture(self, layout, picture_path, x, y, w, h, item_id=None):
         item = QgsLayoutItemPicture(layout)
         item.setPicturePath(picture_path)
-        item.setResizeMode(QgsLayoutItemPicture.Zoom)
-        item.setPictureAnchor(QgsLayoutItem.Middle)
+        item.setResizeMode(_PIC_ZOOM)
+        item.setPictureAnchor(_REF_MIDDLE)
         layout.addLayoutItem(item)
         item.attemptMove(self.mm_point(x + self.dx, y + self.dy))
         item.attemptResize(self.mm_size(w, h))
@@ -398,8 +487,8 @@ class PetaDesaLayoutGenerator:
         bold=False,
         font_family="Arial",
         color="0,0,0",
-        h_align=Qt.AlignLeft,
-        v_align=Qt.AlignVCenter,
+        h_align=Qt.AlignmentFlag.AlignLeft,
+        v_align=Qt.AlignmentFlag.AlignVCenter,
         frame=False,
         bg_color=None,
         item_id=None,
@@ -421,9 +510,10 @@ class PetaDesaLayoutGenerator:
         item.setFrameEnabled(frame)
         if bg_color:
             cols = [int(c) for c in bg_color.split(",")]
+            alpha = cols[3] if len(cols) > 3 else 255
             item.setBackgroundEnabled(True)
             item.setBackgroundColor(
-                QColor(cols[0], cols[1], cols[2], cols[3] if len(cols) > 3 else 255)
+                QColor(cols[0], cols[1], cols[2], alpha)
             )
         else:
             item.setBackgroundEnabled(False)
@@ -489,11 +579,10 @@ class PetaDesaLayoutGenerator:
                 try:
                     for name in os.listdir(folder):
                         lower = name.lower()
-                        if (
-                            lower.endswith(".svg")
-                            and lower != "default.svg"
-                            and ("north" in lower or "arrow" in lower)
-                        ):
+                        is_svg = (
+                            lower.endswith(".svg") and lower != "default.svg"
+                        )
+                        if is_svg and ("north" in lower or "arrow" in lower):
                             return os.path.join(folder, name)
                 except Exception as exc:
                     LOGGER.debug("Pencarian SVG: %s", exc)
@@ -503,7 +592,11 @@ class PetaDesaLayoutGenerator:
         if configured_path and os.path.isfile(configured_path):
             return configured_path
         plugin_dir = os.path.dirname(os.path.dirname(__file__))
-        for rel in ("logo-ahza.png", os.path.join("resources", "logo-ahza.png")):
+        candidates = (
+            "logo-ahza.png",
+            os.path.join("resources", "logo-ahza.png"),
+        )
+        for rel in candidates:
             path = os.path.join(plugin_dir, rel)
             if os.path.isfile(path):
                 return path
@@ -518,41 +611,27 @@ class PetaDesaLayoutGenerator:
             grid1.setIntervalX(0.002777777778)
             grid1.setIntervalY(0.002777777778)
             grid1.setAnnotationEnabled(True)
-            grid1.setAnnotationFormat(QgsLayoutItemMapGrid.CustomFormat)
+            grid1.setAnnotationFormat(_GRID_ANN_FMT_CUSTOM)
             grid1.setAnnotationExpression(
                 "replace(replace(replace(replace("
                 "to_dms(@grid_number, @grid_axis, 0, 'aligned'), "
                 "'E', ' BT'), 'W', ' BB'), 'N', ' LU'), 'S', ' LS')"
             )
+            grid1.setAnnotationPosition(_GRID_ANN_POS_OUTSIDE, _GRID_SIDE_TOP)
             grid1.setAnnotationPosition(
-                QgsLayoutItemMapGrid.OutsideMapFrame, QgsLayoutItemMapGrid.Top
+                _GRID_ANN_POS_OUTSIDE, _GRID_SIDE_BOTTOM
             )
+            grid1.setAnnotationPosition(_GRID_ANN_POS_OUTSIDE, _GRID_SIDE_LEFT)
             grid1.setAnnotationPosition(
-                QgsLayoutItemMapGrid.OutsideMapFrame, QgsLayoutItemMapGrid.Bottom
+                _GRID_ANN_POS_OUTSIDE, _GRID_SIDE_RIGHT
             )
-            grid1.setAnnotationPosition(
-                QgsLayoutItemMapGrid.OutsideMapFrame, QgsLayoutItemMapGrid.Left
-            )
-            grid1.setAnnotationPosition(
-                QgsLayoutItemMapGrid.OutsideMapFrame, QgsLayoutItemMapGrid.Right
-            )
-            grid1.setAnnotationDirection(
-                QgsLayoutItemMapGrid.Horizontal, QgsLayoutItemMapGrid.Top
-            )
-            grid1.setAnnotationDirection(
-                QgsLayoutItemMapGrid.Horizontal, QgsLayoutItemMapGrid.Bottom
-            )
-            grid1.setAnnotationDirection(
-                QgsLayoutItemMapGrid.Vertical, QgsLayoutItemMapGrid.Left
-            )
-            grid1.setAnnotationDirection(
-                QgsLayoutItemMapGrid.Vertical, QgsLayoutItemMapGrid.Right
-            )
+            grid1.setAnnotationDirection(_GRID_DIR_H, _GRID_SIDE_TOP)
+            grid1.setAnnotationDirection(_GRID_DIR_H, _GRID_SIDE_BOTTOM)
+            grid1.setAnnotationDirection(_GRID_DIR_V, _GRID_SIDE_LEFT)
+            grid1.setAnnotationDirection(_GRID_DIR_V, _GRID_SIDE_RIGHT)
             grid1.setAnnotationFrameDistance(1.0 if is_a0 else 0.5)
             grid1.setFrameStyle(
-                QgsLayoutItemMapGrid.InteriorTicks
-                if is_a0
-                else QgsLayoutItemMapGrid.ExteriorTicks
+                _GRID_FRAME_INTERIOR if is_a0 else _GRID_FRAME_EXTERIOR
             )
             grid1.setFrameWidth(2.0 if is_a0 else 1.2)
             azure = QColor(0, 112, 255)
@@ -591,44 +670,32 @@ class PetaDesaLayoutGenerator:
             grid2.setIntervalX(500.0)
             grid2.setIntervalY(500.0)
             grid2.setAnnotationEnabled(True)
-            grid2.setAnnotationFormat(QgsLayoutItemMapGrid.CustomFormat)
+            grid2.setAnnotationFormat(_GRID_ANN_FMT_CUSTOM)
             grid2.setAnnotationExpression(
                 "CASE\n"
-                "  WHEN @grid_axis = 'x' THEN format_number(@grid_number, 0) || ' mT'\n"
-                "  WHEN @grid_axis = 'y' THEN format_number(@grid_number, 0) || ' mU'\n"
+                "  WHEN @grid_axis = 'x' "
+                "THEN format_number(@grid_number, 0) || ' mT'\n"
+                "  WHEN @grid_axis = 'y' "
+                "THEN format_number(@grid_number, 0) || ' mU'\n"
                 "END"
             )
+            grid2.setAnnotationPosition(_GRID_ANN_POS_OUTSIDE, _GRID_SIDE_TOP)
             grid2.setAnnotationPosition(
-                QgsLayoutItemMapGrid.OutsideMapFrame, QgsLayoutItemMapGrid.Top
+                _GRID_ANN_POS_OUTSIDE, _GRID_SIDE_BOTTOM
             )
+            grid2.setAnnotationPosition(_GRID_ANN_POS_OUTSIDE, _GRID_SIDE_LEFT)
             grid2.setAnnotationPosition(
-                QgsLayoutItemMapGrid.OutsideMapFrame, QgsLayoutItemMapGrid.Bottom
+                _GRID_ANN_POS_OUTSIDE, _GRID_SIDE_RIGHT
             )
-            grid2.setAnnotationPosition(
-                QgsLayoutItemMapGrid.OutsideMapFrame, QgsLayoutItemMapGrid.Left
-            )
-            grid2.setAnnotationPosition(
-                QgsLayoutItemMapGrid.OutsideMapFrame, QgsLayoutItemMapGrid.Right
-            )
-            grid2.setAnnotationDirection(
-                QgsLayoutItemMapGrid.Horizontal, QgsLayoutItemMapGrid.Top
-            )
-            grid2.setAnnotationDirection(
-                QgsLayoutItemMapGrid.Horizontal, QgsLayoutItemMapGrid.Bottom
-            )
-            grid2.setAnnotationDirection(
-                QgsLayoutItemMapGrid.Vertical, QgsLayoutItemMapGrid.Left
-            )
-            grid2.setAnnotationDirection(
-                QgsLayoutItemMapGrid.Vertical, QgsLayoutItemMapGrid.Right
-            )
+            grid2.setAnnotationDirection(_GRID_DIR_H, _GRID_SIDE_TOP)
+            grid2.setAnnotationDirection(_GRID_DIR_H, _GRID_SIDE_BOTTOM)
+            grid2.setAnnotationDirection(_GRID_DIR_V, _GRID_SIDE_LEFT)
+            grid2.setAnnotationDirection(_GRID_DIR_V, _GRID_SIDE_RIGHT)
             grid2.setAnnotationFrameDistance(6.0 if is_a0 else 5.0)
-            grid2.setStyle(QgsLayoutItemMapGrid.Cross)
+            grid2.setStyle(_GRID_STYLE_CROSS)
             grid2.setCrossLength(4.0 if is_a0 else 2.0)
             grid2.setFrameStyle(
-                QgsLayoutItemMapGrid.InteriorTicks
-                if is_a0
-                else QgsLayoutItemMapGrid.ExteriorTicks
+                _GRID_FRAME_INTERIOR if is_a0 else _GRID_FRAME_EXTERIOR
             )
             grid2.setFrameWidth(2.0 if is_a0 else 1.2)
             grid2.setAnnotationFontColor(QColor(0, 0, 0))
@@ -662,25 +729,19 @@ class PetaDesaLayoutGenerator:
             except Exception as exc:
                 LOGGER.debug("FramePenColor inset1: %s", exc)
             grid.setLineSymbol(
-                QgsLineSymbol.createSimple({"color": "115,223,255,255", "width": "0.1"})
+                QgsLineSymbol.createSimple(
+                    {"color": "115,223,255,255", "width": "0.1"}
+                )
             )
             grid.setAnnotationEnabled(True)
-            grid.setAnnotationFormat(QgsLayoutItemMapGrid.CustomFormat)
+            grid.setAnnotationFormat(_GRID_ANN_FMT_CUSTOM)
             grid.setAnnotationExpression(
                 "to_dms(abs(coalesce(@grid_number, 0)), 'x', 0, '')"
             )
-            grid.setAnnotationDisplay(
-                QgsLayoutItemMapGrid.HideAll, QgsLayoutItemMapGrid.Top
-            )
-            grid.setAnnotationDisplay(
-                QgsLayoutItemMapGrid.HideAll, QgsLayoutItemMapGrid.Left
-            )
-            grid.setAnnotationDisplay(
-                QgsLayoutItemMapGrid.ShowAll, QgsLayoutItemMapGrid.Bottom
-            )
-            grid.setAnnotationDisplay(
-                QgsLayoutItemMapGrid.ShowAll, QgsLayoutItemMapGrid.Right
-            )
+            grid.setAnnotationDisplay(_GRID_DISPLAY_HIDE, _GRID_SIDE_TOP)
+            grid.setAnnotationDisplay(_GRID_DISPLAY_HIDE, _GRID_SIDE_LEFT)
+            grid.setAnnotationDisplay(_GRID_DISPLAY_SHOW, _GRID_SIDE_BOTTOM)
+            grid.setAnnotationDisplay(_GRID_DISPLAY_SHOW, _GRID_SIDE_RIGHT)
             try:
                 text_format = grid.annotationTextFormat()
                 text_format.setFont(QFont("Arial"))
@@ -705,7 +766,9 @@ class PetaDesaLayoutGenerator:
                 transform = QgsCoordinateTransform(
                     src_crs, wgs84, main_map.layout().project()
                 )
-                main_ext_wgs = transform.transformBoundingBox(main_map.extent())
+                main_ext_wgs = transform.transformBoundingBox(
+                    main_map.extent()
+                )
                 grid.setIntervalX(main_ext_wgs.width())
                 grid.setIntervalY(main_ext_wgs.height())
                 grid.setOffsetX(main_ext_wgs.xMinimum())
@@ -721,25 +784,19 @@ class PetaDesaLayoutGenerator:
             except Exception as exc:
                 LOGGER.debug("FramePenColor inset2: %s", exc)
             grid.setLineSymbol(
-                QgsLineSymbol.createSimple({"color": "115,223,255,255", "width": "0.4"})
+                QgsLineSymbol.createSimple(
+                    {"color": "115,223,255,255", "width": "0.4"}
+                )
             )
             grid.setAnnotationEnabled(True)
-            grid.setAnnotationFormat(QgsLayoutItemMapGrid.CustomFormat)
+            grid.setAnnotationFormat(_GRID_ANN_FMT_CUSTOM)
             grid.setAnnotationExpression(
                 "to_dms(abs(coalesce(@grid_number, 0)), 'x', 0, '')"
             )
-            grid.setAnnotationDisplay(
-                QgsLayoutItemMapGrid.HideAll, QgsLayoutItemMapGrid.Top
-            )
-            grid.setAnnotationDisplay(
-                QgsLayoutItemMapGrid.HideAll, QgsLayoutItemMapGrid.Left
-            )
-            grid.setAnnotationDisplay(
-                QgsLayoutItemMapGrid.ShowAll, QgsLayoutItemMapGrid.Bottom
-            )
-            grid.setAnnotationDisplay(
-                QgsLayoutItemMapGrid.ShowAll, QgsLayoutItemMapGrid.Right
-            )
+            grid.setAnnotationDisplay(_GRID_DISPLAY_HIDE, _GRID_SIDE_TOP)
+            grid.setAnnotationDisplay(_GRID_DISPLAY_HIDE, _GRID_SIDE_LEFT)
+            grid.setAnnotationDisplay(_GRID_DISPLAY_SHOW, _GRID_SIDE_BOTTOM)
+            grid.setAnnotationDisplay(_GRID_DISPLAY_SHOW, _GRID_SIDE_RIGHT)
             try:
                 text_format = grid.annotationTextFormat()
                 text_format.setFont(QFont("Arial"))
@@ -771,7 +828,7 @@ class PetaDesaLayoutGenerator:
 
     def _setup_scale_bar(self, layout, scale_bar, skala, is_a0, x, y, w, h):
         scale_bar.setStyle("Double Box")
-        scale_bar.setUnits(QgsUnitTypes.DistanceMeters)
+        scale_bar.setUnits(_DISTANCE_M)
         scale_bar.setUnitLabel("m")
         scale_bar.setNumberOfSegments(8)
         scale_bar.setNumberOfSegmentsLeft(0)
@@ -779,7 +836,7 @@ class PetaDesaLayoutGenerator:
             scale_bar.setUnitsPerSegment(skala / 100.0)
             scale_bar.setHeight(4.0 if is_a0 else 3.0)
             try:
-                scale_bar.setSegmentSizeMode(QgsScaleBarSettings.SegmentSizeFixed)
+                scale_bar.setSegmentSizeMode(_SCALE_SEG_FIXED)
             except Exception as exc:
                 LOGGER.debug("SegmentSizeFixed: %s", exc)
         except Exception as exc:
@@ -841,26 +898,41 @@ class PetaDesaLayoutGenerator:
 
         layout.addLayoutItem(legend)
         try:
-            from qgis.core import QgsLegendStyle
-
+            bold_w = QFont.Weight.Bold
             if is_a0:
                 legend.attemptMove(self.mm_point(800.0, 395.0))
                 legend.attemptResize(self.mm_size(250.0, 250.0))
-                legend.setStyleFont(QgsLegendStyle.Title, QFont("Arial Narrow", 16, QFont.Bold))
-                legend.setStyleFont(QgsLegendStyle.Group, QFont("Arial Narrow", 12, QFont.Bold))
-                legend.setStyleFont(QgsLegendStyle.Subgroup, QFont("Arial Narrow", 12, QFont.Bold))
-                legend.setStyleFont(QgsLegendStyle.SymbolLabel, QFont("Arial Narrow", 10))
+                legend.setStyleFont(
+                    _LEGEND_STYLE.Title, QFont("Arial Narrow", 16, bold_w)
+                )
+                legend.setStyleFont(
+                    _LEGEND_STYLE.Group, QFont("Arial Narrow", 12, bold_w)
+                )
+                legend.setStyleFont(
+                    _LEGEND_STYLE.Subgroup, QFont("Arial Narrow", 12, bold_w)
+                )
+                legend.setStyleFont(
+                    _LEGEND_STYLE.SymbolLabel, QFont("Arial Narrow", 10)
+                )
             else:
                 legend.attemptMove(self.mm_point(509.0, 201.0))
                 legend.attemptResize(self.mm_size(120.0, 215.0))
-                legend.setStyleFont(QgsLegendStyle.Title, QFont("Arial Narrow", 10, QFont.Bold))
-                legend.setStyleFont(QgsLegendStyle.Group, QFont("Arial Narrow", 8, QFont.Bold))
-                legend.setStyleFont(QgsLegendStyle.Subgroup, QFont("Arial Narrow", 8, QFont.Bold))
-                legend.setStyleFont(QgsLegendStyle.SymbolLabel, QFont("Arial Narrow", 6.5))
-                legend.setStyleMargin(QgsLegendStyle.Title, 3.0)
-                legend.setStyleMargin(QgsLegendStyle.Group, 2.0)
-                legend.setStyleMargin(QgsLegendStyle.Subgroup, 2.0)
-                legend.setStyleMargin(QgsLegendStyle.SymbolLabel, 1.0)
+                legend.setStyleFont(
+                    _LEGEND_STYLE.Title, QFont("Arial Narrow", 10, bold_w)
+                )
+                legend.setStyleFont(
+                    _LEGEND_STYLE.Group, QFont("Arial Narrow", 8, bold_w)
+                )
+                legend.setStyleFont(
+                    _LEGEND_STYLE.Subgroup, QFont("Arial Narrow", 8, bold_w)
+                )
+                legend.setStyleFont(
+                    _LEGEND_STYLE.SymbolLabel, QFont("Arial Narrow", 6.5)
+                )
+                legend.setStyleMargin(_LEGEND_STYLE.Title, 3.0)
+                legend.setStyleMargin(_LEGEND_STYLE.Group, 2.0)
+                legend.setStyleMargin(_LEGEND_STYLE.Subgroup, 2.0)
+                legend.setStyleMargin(_LEGEND_STYLE.SymbolLabel, 1.0)
         except Exception as exc:
             LOGGER.warning("Font legenda: %s", exc)
         return legend
@@ -898,10 +970,16 @@ class PetaDesaLayoutGenerator:
         panel_x, panel_y, panel_w, panel_h = panel
 
         self.add_box(
-            layout, *neat_luar[:4], outline_width=neat_luar[4], item_id="NEATLINE_LUAR"
+            layout,
+            *neat_luar[:4],
+            outline_width=neat_luar[4],
+            item_id="NEATLINE_LUAR",
         )
         self.add_box(
-            layout, *neat_dalam[:4], outline_width=neat_dalam[4], item_id="NEATLINE_DALAM"
+            layout,
+            *neat_dalam[:4],
+            outline_width=neat_dalam[4],
+            item_id="NEATLINE_DALAM",
         )
 
         ext = self.get_project_extent()
@@ -914,7 +992,9 @@ class PetaDesaLayoutGenerator:
         main_map.setExtent(ext)
         main_map.attemptResize(self.mm_size(map_geom[2], map_geom[3]))
 
-        skala = cfg["skala_utama"] or recommend_scale(self.iface, self.project, is_a0)
+        skala = cfg["skala_utama"] or recommend_scale(
+            self.iface, self.project, is_a0
+        )
         cfg["skala_utama"] = skala
         try:
             main_map.setScale(skala)
@@ -939,7 +1019,11 @@ class PetaDesaLayoutGenerator:
         desa = cfg["nama_desa"]
         kecamatan = cfg["nama_kecamatan"]
         kabupaten = cfg["nama_kabupaten"]
-        desa_txt = "DESA {}".format(desa.upper()) if desa else "DESA ................................."
+        desa_txt = (
+            "DESA {}".format(desa.upper())
+            if desa
+            else "DESA ................................."
+        )
         kec_txt = (
             "KECAMATAN {}".format(kecamatan.upper())
             if kecamatan
@@ -951,56 +1035,131 @@ class PetaDesaLayoutGenerator:
             else "KABUPATEN ....................."
         )
 
+        align_l = Qt.AlignmentFlag.AlignLeft
+        align_c = Qt.AlignmentFlag.AlignCenter
+        align_t = Qt.AlignmentFlag.AlignTop
+        align_vc = Qt.AlignmentFlag.AlignVCenter
         if is_a0:
-            self.add_label(layout, jenis_peta, panel_x + 12, 35.0, 230.0, 10.0, size=24, bold=True, h_align=Qt.AlignLeft, item_id="JUDUL_JENIS")
-            self.add_label(layout, lembar_txt, panel_x + 12, 48.0, 230.0, 8.0, size=20, bold=True, color="0,112,192", h_align=Qt.AlignLeft, item_id="JUDUL_LEMBAR")
-            self.add_label(layout, desa_txt, panel_x + 12, 60.0, 236.0, 15.0, size=40, bold=True, h_align=Qt.AlignLeft, item_id="JUDUL_DESA")
-            self.add_label(layout, kec_txt, panel_x + 12, 80.0, 236.0, 12.0, size=24, bold=True, h_align=Qt.AlignLeft, item_id="JUDUL_KEC")
-            self.add_label(layout, kab_txt, panel_x + 12, 95.0, 236.0, 12.0, size=24, bold=True, h_align=Qt.AlignLeft, item_id="JUDUL_KAB")
+            self.add_label(
+                layout, jenis_peta, panel_x + 12, 35.0, 230.0, 10.0,
+                size=24, bold=True, h_align=align_l, item_id="JUDUL_JENIS",
+            )
+            self.add_label(
+                layout, lembar_txt, panel_x + 12, 48.0, 230.0, 8.0,
+                size=20, bold=True, color="0,112,192",
+                h_align=align_l, item_id="JUDUL_LEMBAR",
+            )
+            self.add_label(
+                layout, desa_txt, panel_x + 12, 60.0, 236.0, 15.0,
+                size=40, bold=True, h_align=align_l, item_id="JUDUL_DESA",
+            )
+            self.add_label(
+                layout, kec_txt, panel_x + 12, 80.0, 236.0, 12.0,
+                size=24, bold=True, h_align=align_l, item_id="JUDUL_KEC",
+            )
+            self.add_label(
+                layout, kab_txt, panel_x + 12, 95.0, 236.0, 12.0,
+                size=24, bold=True, h_align=align_l, item_id="JUDUL_KAB",
+            )
         else:
-            self.add_label(layout, jenis_peta, panel_x + 6, 29.0, 90.0, 6.0, size=14, bold=True, h_align=Qt.AlignLeft, item_id="JUDUL_JENIS")
-            self.add_label(layout, lembar_txt, panel_x + 6, 36.0, 90.0, 5.0, size=13, bold=True, color="0,112,192", h_align=Qt.AlignLeft, item_id="JUDUL_LEMBAR")
-            self.add_label(layout, desa_txt, panel_x + 6, 42.0, 118.0, 10.0, size=25, bold=True, h_align=Qt.AlignLeft, item_id="JUDUL_DESA")
-            self.add_label(layout, kec_txt, panel_x + 6, 52.0, 118.0, 7.0, size=14, bold=True, h_align=Qt.AlignLeft, item_id="JUDUL_KEC")
-            self.add_label(layout, kab_txt, panel_x + 6, 59.0, 118.0, 7.0, size=14, bold=True, h_align=Qt.AlignLeft, item_id="JUDUL_KAB")
+            self.add_label(
+                layout, jenis_peta, panel_x + 6, 29.0, 90.0, 6.0,
+                size=14, bold=True, h_align=align_l, item_id="JUDUL_JENIS",
+            )
+            self.add_label(
+                layout, lembar_txt, panel_x + 6, 36.0, 90.0, 5.0,
+                size=13, bold=True, color="0,112,192",
+                h_align=align_l, item_id="JUDUL_LEMBAR",
+            )
+            self.add_label(
+                layout, desa_txt, panel_x + 6, 42.0, 118.0, 10.0,
+                size=25, bold=True, h_align=align_l, item_id="JUDUL_DESA",
+            )
+            self.add_label(
+                layout, kec_txt, panel_x + 6, 52.0, 118.0, 7.0,
+                size=14, bold=True, h_align=align_l, item_id="JUDUL_KEC",
+            )
+            self.add_label(
+                layout, kab_txt, panel_x + 6, 59.0, 118.0, 7.0,
+                size=14, bold=True, h_align=align_l, item_id="JUDUL_KAB",
+            )
 
         north_svg = self.find_north_arrow_svg()
+        skala_str = "SKALA 1 : {:,}".format(skala).replace(",", ".")
         if is_a0:
             north_w, north_h = 40.0, 40.0
             north_x, north_y = panel_x + 15.0, 115.0
             if north_svg:
-                self.add_picture(layout, north_svg, north_x, north_y, north_w, north_h, item_id="ARAH_UTARA")
+                self.add_picture(
+                    layout, north_svg, north_x, north_y, north_w, north_h,
+                    item_id="ARAH_UTARA",
+                )
             else:
-                self.add_label(layout, "U\n▲", north_x, north_y, north_w, north_h, size=20, bold=True, h_align=Qt.AlignCenter, item_id="ARAH_UTARA")
-            self.add_label(layout, "SKALA 1 : {:,}".format(skala).replace(",", "."), panel_x + 65.0, 120.0, 150.0, 10.0, size=22, bold=True, h_align=Qt.AlignLeft, item_id="SKALA_ANGKA")
+                self.add_label(
+                    layout, "U\n▲", north_x, north_y, north_w, north_h,
+                    size=20, bold=True, h_align=align_c, item_id="ARAH_UTARA",
+                )
+            self.add_label(
+                layout, skala_str, panel_x + 65.0, 120.0, 150.0, 10.0,
+                size=22, bold=True, h_align=align_l, item_id="SKALA_ANGKA",
+            )
             scale_bar = QgsLayoutItemScaleBar(layout)
             scale_bar.setId("SKALA_GRAFIS")
             scale_bar.setLinkedMap(main_map)
-            self._setup_scale_bar(layout, scale_bar, skala, True, panel_x + 65.0, 135.0, 160.0, 20.0)
-            self.add_line(layout, panel_x, 170.0, panel_x + panel_w, 170.0, stroke_width=1.5, item_id="LINE_DIV_1")
+            self._setup_scale_bar(
+                layout, scale_bar, skala, True,
+                panel_x + 65.0, 135.0, 160.0, 20.0,
+            )
+            self.add_line(
+                layout, panel_x, 170.0, panel_x + panel_w, 170.0,
+                stroke_width=1.5, item_id="LINE_DIV_1",
+            )
         else:
             north_w, north_h = 20.0, 20.0
             north_x, north_y = 504.75, 67.67
             if north_svg:
-                self.add_picture(layout, north_svg, north_x, north_y, north_w, north_h, item_id="ARAH_UTARA")
+                self.add_picture(
+                    layout, north_svg, north_x, north_y, north_w, north_h,
+                    item_id="ARAH_UTARA",
+                )
             else:
-                self.add_label(layout, "U\n▲", north_x, north_y, north_w, north_h, size=11, bold=True, h_align=Qt.AlignCenter, item_id="ARAH_UTARA")
-            self.add_label(layout, "SKALA 1 : {:,}".format(skala).replace(",", "."), 521.32, 69.02, 85.0, 5.0, size=13, bold=True, h_align=Qt.AlignLeft, item_id="SKALA_ANGKA")
+                self.add_label(
+                    layout, "U\n▲", north_x, north_y, north_w, north_h,
+                    size=11, bold=True, h_align=align_c, item_id="ARAH_UTARA",
+                )
+            self.add_label(
+                layout, skala_str, 521.32, 69.02, 85.0, 5.0,
+                size=13, bold=True, h_align=align_l, item_id="SKALA_ANGKA",
+            )
             scale_bar = QgsLayoutItemScaleBar(layout)
             scale_bar.setId("SKALA_GRAFIS")
             scale_bar.setLinkedMap(main_map)
-            self._setup_scale_bar(layout, scale_bar, skala, False, 521.32, 74.02, 92.4, 13.2)
-            self.add_line(layout, 509.0, 90.0, 631.0, 90.0, stroke_width=0.8, item_id="LINE_DIV_1")
+            self._setup_scale_bar(
+                layout, scale_bar, skala, False, 521.32, 74.02, 92.4, 13.2
+            )
+            self.add_line(
+                layout, 509.0, 90.0, 631.0, 90.0,
+                stroke_width=0.8, item_id="LINE_DIV_1",
+            )
 
         if is_a0:
-            self.add_label(layout, "PETUNJUK LETAK PETA", panel_x + 10, 180.0, 110.0, 10.0, size=14, bold=True, h_align=Qt.AlignCenter, item_id="TXT_INSET_1")
+            self.add_label(
+                layout, "PETUNJUK LETAK PETA",
+                panel_x + 10, 180.0, 110.0, 10.0,
+                size=14, bold=True, h_align=align_c, item_id="TXT_INSET_1",
+            )
             inset1 = QgsLayoutItemMap(layout)
             inset1.setId("PETA_INSET_1")
             inset1.setFrameEnabled(True)
             layout.addLayoutItem(inset1)
             inset1.attemptMove(self.mm_point(panel_x + 15, 195.0))
             inset1.attemptResize(self.mm_size(100.0, 100.0))
-            self.add_label(layout, "DIAGRAM LOKASI", panel_x + 140, 180.0, 110.0, 10.0, size=14, bold=True, color="0,112,255", h_align=Qt.AlignCenter, item_id="TXT_DIAGRAM_LOKASI")
+            self.add_label(
+                layout, "DIAGRAM LOKASI",
+                panel_x + 140, 180.0, 110.0, 10.0,
+                size=14, bold=True, color="0,112,255",
+                h_align=align_c, item_id="TXT_DIAGRAM_LOKASI",
+            )
             inset2 = QgsLayoutItemMap(layout)
             inset2.setId("DIAGRAM_LOKASI")
             inset2.setFrameEnabled(True)
@@ -1008,14 +1167,23 @@ class PetaDesaLayoutGenerator:
             inset2.attemptMove(self.mm_point(panel_x + 145, 195.0))
             inset2.attemptResize(self.mm_size(100.0, 100.0))
         else:
-            self.add_label(layout, "PETUNJUK LETAK PETA", 509.0, 95.0, 57.0, 6.0, size=7.0, bold=True, font_family="Arial Narrow", h_align=Qt.AlignCenter, item_id="TXT_INSET_1")
+            self.add_label(
+                layout, "PETUNJUK LETAK PETA", 509.0, 95.0, 57.0, 6.0,
+                size=7.0, bold=True, font_family="Arial Narrow",
+                h_align=align_c, item_id="TXT_INSET_1",
+            )
             inset1 = QgsLayoutItemMap(layout)
             inset1.setId("PETA_INSET_1")
             inset1.setFrameEnabled(True)
             layout.addLayoutItem(inset1)
             inset1.attemptMove(self.mm_point(517.5, 104.0))
             inset1.attemptResize(self.mm_size(40.0, 40.0))
-            self.add_label(layout, "DIAGRAM LOKASI", 574.0, 95.0, 57.0, 6.0, size=7.0, bold=True, font_family="Arial Narrow", color="0,112,255", h_align=Qt.AlignCenter, item_id="TXT_DIAGRAM_LOKASI")
+            self.add_label(
+                layout, "DIAGRAM LOKASI", 574.0, 95.0, 57.0, 6.0,
+                size=7.0, bold=True, font_family="Arial Narrow",
+                color="0,112,255", h_align=align_c,
+                item_id="TXT_DIAGRAM_LOKASI",
+            )
             inset2 = QgsLayoutItemMap(layout)
             inset2.setId("DIAGRAM_LOKASI")
             inset2.setFrameEnabled(True)
@@ -1041,11 +1209,15 @@ class PetaDesaLayoutGenerator:
             inset1.setScale(1500000)
 
             wgs84 = QgsCoordinateReferenceSystem("EPSG:4326")
-            transform = QgsCoordinateTransform(self.project.crs(), wgs84, self.project)
+            transform = QgsCoordinateTransform(
+                self.project.crs(), wgs84, self.project
+            )
             inset2.setCrs(wgs84)
             inset2.attemptResize(self.mm_size(inset_size, inset_size))
             if cfg["grid_simetris"]:
-                main_ext_wgs = transform.transformBoundingBox(main_map.extent())
+                main_ext_wgs = transform.transformBoundingBox(
+                    main_map.extent()
+                )
                 w = main_ext_wgs.width()
                 h = main_ext_wgs.height()
                 extent_3x3 = QgsRectangle(
@@ -1058,8 +1230,12 @@ class PetaDesaLayoutGenerator:
             else:
                 center_wgs = transform.transform(main_map.extent().center())
                 grid_interval = 1.0 / 60.0
-                min_x = math.floor(center_wgs.x() / grid_interval) * grid_interval
-                min_y = math.floor(center_wgs.y() / grid_interval) * grid_interval
+                min_x = (
+                    math.floor(center_wgs.x() / grid_interval) * grid_interval
+                )
+                min_y = (
+                    math.floor(center_wgs.y() / grid_interval) * grid_interval
+                )
                 box_cx = min_x + grid_interval / 2.0
                 box_cy = min_y + grid_interval / 2.0
                 half_span = 1.5 * grid_interval
@@ -1084,13 +1260,35 @@ class PetaDesaLayoutGenerator:
             ":  SRGI 2013 / WGS 1984"
         )
         if is_a0:
-            self.add_label(layout, meta_srs_left, panel_x + 10, 305.0, 70.0, 20.0, size=12, font_family="Arial Narrow", h_align=Qt.AlignLeft, item_id="TXT_SRS_LEFT")
-            self.add_label(layout, meta_srs_right, panel_x + 85, 305.0, 160.0, 20.0, size=12, font_family="Arial Narrow", h_align=Qt.AlignLeft, item_id="TXT_SRS_RIGHT")
-            self.add_line(layout, panel_x, 335.0, panel_x + panel_w, 335.0, stroke_width=1.5, item_id="LINE_DIV_2")
+            self.add_label(
+                layout, meta_srs_left, panel_x + 10, 305.0, 70.0, 20.0,
+                size=12, font_family="Arial Narrow", h_align=align_l,
+                item_id="TXT_SRS_LEFT",
+            )
+            self.add_label(
+                layout, meta_srs_right, panel_x + 85, 305.0, 160.0, 20.0,
+                size=12, font_family="Arial Narrow", h_align=align_l,
+                item_id="TXT_SRS_RIGHT",
+            )
+            self.add_line(
+                layout, panel_x, 335.0, panel_x + panel_w, 335.0,
+                stroke_width=1.5, item_id="LINE_DIV_2",
+            )
         else:
-            self.add_label(layout, meta_srs_left, 511.0, 148.0, 25.0, 14.0, size=7, font_family="Arial Narrow", h_align=Qt.AlignLeft, item_id="TXT_SRS_LEFT")
-            self.add_label(layout, meta_srs_right, 536.0, 148.0, 93.0, 14.0, size=7, font_family="Arial Narrow", h_align=Qt.AlignLeft, item_id="TXT_SRS_RIGHT")
-            self.add_line(layout, 509.0, 165.0, 631.0, 165.0, stroke_width=0.8, item_id="LINE_DIV_2")
+            self.add_label(
+                layout, meta_srs_left, 511.0, 148.0, 25.0, 14.0,
+                size=7, font_family="Arial Narrow", h_align=align_l,
+                item_id="TXT_SRS_LEFT",
+            )
+            self.add_label(
+                layout, meta_srs_right, 536.0, 148.0, 93.0, 14.0,
+                size=7, font_family="Arial Narrow", h_align=align_l,
+                item_id="TXT_SRS_RIGHT",
+            )
+            self.add_line(
+                layout, 509.0, 165.0, 631.0, 165.0,
+                stroke_width=0.8, item_id="LINE_DIV_2",
+            )
 
         logo_path = self.find_logo_path(cfg["logo_path"])
         provinsi = cfg["nama_provinsi"]
@@ -1110,24 +1308,60 @@ class PetaDesaLayoutGenerator:
             provinsi.upper(),
         )
         if cfg["instansi_penyusun"]:
-            penerbit_txt += "\nDisusun oleh: {}".format(cfg["instansi_penyusun"])
+            penerbit_txt += "\nDisusun oleh: {}".format(
+                cfg["instansi_penyusun"]
+            )
 
         if is_a0:
             if logo_path:
-                self.add_picture(layout, logo_path, panel_x + 15, 347.5, 25.0, 25.0, item_id="PIC_LOGO_PEMDA")
+                self.add_picture(
+                    layout, logo_path, panel_x + 15, 347.5, 25.0, 25.0,
+                    item_id="PIC_LOGO_PEMDA",
+                )
             else:
-                self.add_box(layout, panel_x + 15, 347.5, 25.0, 25.0, item_id="BOX_LOGO_PEMDA")
-                self.add_label(layout, "LOGO\nPEMDA", panel_x + 15, 347.5, 25.0, 25.0, size=8, bold=True, font_family="Arial Narrow", h_align=Qt.AlignCenter, item_id="TXT_LOGO_PEMDA")
-            self.add_label(layout, penerbit_txt, panel_x + 45, 345.0, 200.0, 30.0, size=12, font_family="Arial Narrow", h_align=Qt.AlignLeft, item_id="TXT_PENERBIT")
-            self.add_line(layout, panel_x, 385.0, panel_x + panel_w, 385.0, stroke_width=1.5, item_id="LINE_DIV_3")
+                self.add_box(
+                    layout, panel_x + 15, 347.5, 25.0, 25.0,
+                    item_id="BOX_LOGO_PEMDA",
+                )
+                self.add_label(
+                    layout, "LOGO\nPEMDA", panel_x + 15, 347.5, 25.0, 25.0,
+                    size=8, bold=True, font_family="Arial Narrow",
+                    h_align=align_c, item_id="TXT_LOGO_PEMDA",
+                )
+            self.add_label(
+                layout, penerbit_txt, panel_x + 45, 345.0, 200.0, 30.0,
+                size=12, font_family="Arial Narrow", h_align=align_l,
+                item_id="TXT_PENERBIT",
+            )
+            self.add_line(
+                layout, panel_x, 385.0, panel_x + panel_w, 385.0,
+                stroke_width=1.5, item_id="LINE_DIV_3",
+            )
         else:
             if logo_path:
-                self.add_picture(layout, logo_path, 511.0, 171.5, 15.0, 15.0, item_id="PIC_LOGO_PEMDA")
+                self.add_picture(
+                    layout, logo_path, 511.0, 171.5, 15.0, 15.0,
+                    item_id="PIC_LOGO_PEMDA",
+                )
             else:
-                self.add_box(layout, 511.0, 171.5, 15.0, 15.0, item_id="BOX_LOGO_PEMDA")
-                self.add_label(layout, "LOGO\nPEMDA", 511.0, 171.5, 15.0, 15.0, size=5, bold=True, font_family="Arial Narrow", h_align=Qt.AlignCenter, item_id="TXT_LOGO_PEMDA")
-            self.add_label(layout, penerbit_txt, 529.0, 170.0, 102.0, 18.0, size=7, font_family="Arial Narrow", h_align=Qt.AlignLeft, item_id="TXT_PENERBIT")
-            self.add_line(layout, 509.0, 198.0, 631.0, 198.0, stroke_width=0.8, item_id="LINE_DIV_3")
+                self.add_box(
+                    layout, 511.0, 171.5, 15.0, 15.0,
+                    item_id="BOX_LOGO_PEMDA",
+                )
+                self.add_label(
+                    layout, "LOGO\nPEMDA", 511.0, 171.5, 15.0, 15.0,
+                    size=5, bold=True, font_family="Arial Narrow",
+                    h_align=align_c, item_id="TXT_LOGO_PEMDA",
+                )
+            self.add_label(
+                layout, penerbit_txt, 529.0, 170.0, 102.0, 18.0,
+                size=7, font_family="Arial Narrow", h_align=align_l,
+                item_id="TXT_PENERBIT",
+            )
+            self.add_line(
+                layout, 509.0, 198.0, 631.0, 198.0,
+                stroke_width=0.8, item_id="LINE_DIV_3",
+            )
 
         self._setup_legend(layout, main_map, is_a0)
 
@@ -1141,19 +1375,75 @@ class PetaDesaLayoutGenerator:
             cfg["nama_pengesah"],
         )
         if is_a0:
-            self.add_line(layout, panel_x, 650.0, panel_x + panel_w, 650.0, stroke_width=1.5, item_id="LINE_DIV_4")
-            self.add_label(layout, "Sumber Data dan Riwayat Peta", panel_x + 5, 655.0, 70.0, 30.0, size=12, font_family="Arial Narrow", h_align=Qt.AlignLeft, v_align=Qt.AlignTop, item_id="TXT_SUMBER_HEADER")
-            self.add_label(layout, cfg["sumber_data"], panel_x + 75, 655.0, 175.0, 30.0, size=12, font_family="Arial Narrow", h_align=Qt.AlignLeft, v_align=Qt.AlignTop, item_id="TXT_SUMBER_ISI")
-            self.add_label(layout, "Catatan", panel_x + 5, 690.0, 70.0, 15.0, size=12, font_family="Arial Narrow", h_align=Qt.AlignLeft, v_align=Qt.AlignTop, item_id="TXT_CATATAN_HEADER")
-            self.add_label(layout, cfg["catatan"], panel_x + 75, 690.0, 180.0, 15.0, size=12, font_family="Arial Narrow", h_align=Qt.AlignLeft, v_align=Qt.AlignTop, item_id="TXT_CATATAN_ISI")
-            self.add_label(layout, pengesahan_txt, panel_x + 10, 725.0, 240.0, 45.0, size=12, bold=True, font_family="Arial Narrow", h_align=Qt.AlignCenter, v_align=Qt.AlignVCenter, item_id="TXT_PENGESAHAN_FOOTER")
+            self.add_line(
+                layout, panel_x, 650.0, panel_x + panel_w, 650.0,
+                stroke_width=1.5, item_id="LINE_DIV_4",
+            )
+            self.add_label(
+                layout, "Sumber Data dan Riwayat Peta",
+                panel_x + 5, 655.0, 70.0, 30.0, size=12,
+                font_family="Arial Narrow", h_align=align_l, v_align=align_t,
+                item_id="TXT_SUMBER_HEADER",
+            )
+            self.add_label(
+                layout, cfg["sumber_data"],
+                panel_x + 75, 655.0, 175.0, 30.0, size=12,
+                font_family="Arial Narrow", h_align=align_l, v_align=align_t,
+                item_id="TXT_SUMBER_ISI",
+            )
+            self.add_label(
+                layout, "Catatan",
+                panel_x + 5, 690.0, 70.0, 15.0, size=12,
+                font_family="Arial Narrow", h_align=align_l, v_align=align_t,
+                item_id="TXT_CATATAN_HEADER",
+            )
+            self.add_label(
+                layout, cfg["catatan"],
+                panel_x + 75, 690.0, 180.0, 15.0, size=12,
+                font_family="Arial Narrow", h_align=align_l, v_align=align_t,
+                item_id="TXT_CATATAN_ISI",
+            )
+            self.add_label(
+                layout, pengesahan_txt,
+                panel_x + 10, 725.0, 240.0, 45.0, size=12, bold=True,
+                font_family="Arial Narrow", h_align=align_c, v_align=align_vc,
+                item_id="TXT_PENGESAHAN_FOOTER",
+            )
         else:
-            self.add_line(layout, 509.0, 419.0, 631.0, 419.0, stroke_width=0.8, item_id="LINE_DIV_4")
-            self.add_label(layout, "Sumber Data dan Riwayat Peta", 508.88, 422.0, 39.52, 22.0, size=9, font_family="Arial Narrow", h_align=Qt.AlignLeft, v_align=Qt.AlignTop, item_id="TXT_SUMBER_HEADER")
-            self.add_label(layout, cfg["sumber_data"], 546.91, 422.0, 86.56, 22.0, size=9, font_family="Arial Narrow", h_align=Qt.AlignLeft, v_align=Qt.AlignTop, item_id="TXT_SUMBER_ISI")
-            self.add_label(layout, "Catatan", 511.0, 446.515, 37.39, 4.65, size=9, font_family="Arial Narrow", h_align=Qt.AlignLeft, v_align=Qt.AlignTop, item_id="TXT_CATATAN_HEADER")
-            self.add_label(layout, cfg["catatan"], 546.91, 446.515, 86.56, 7.66, size=9, font_family="Arial Narrow", h_align=Qt.AlignLeft, v_align=Qt.AlignTop, item_id="TXT_CATATAN_ISI")
-            self.add_label(layout, pengesahan_txt, 511.0, 457.75, 118.0, 32.4, size=8, bold=True, font_family="Arial Narrow", h_align=Qt.AlignCenter, v_align=Qt.AlignVCenter, item_id="TXT_PENGESAHAN_FOOTER")
+            self.add_line(
+                layout, 509.0, 419.0, 631.0, 419.0,
+                stroke_width=0.8, item_id="LINE_DIV_4",
+            )
+            self.add_label(
+                layout, "Sumber Data dan Riwayat Peta",
+                508.88, 422.0, 39.52, 22.0, size=9,
+                font_family="Arial Narrow", h_align=align_l, v_align=align_t,
+                item_id="TXT_SUMBER_HEADER",
+            )
+            self.add_label(
+                layout, cfg["sumber_data"],
+                546.91, 422.0, 86.56, 22.0, size=9,
+                font_family="Arial Narrow", h_align=align_l, v_align=align_t,
+                item_id="TXT_SUMBER_ISI",
+            )
+            self.add_label(
+                layout, "Catatan",
+                511.0, 446.515, 37.39, 4.65, size=9,
+                font_family="Arial Narrow", h_align=align_l, v_align=align_t,
+                item_id="TXT_CATATAN_HEADER",
+            )
+            self.add_label(
+                layout, cfg["catatan"],
+                546.91, 446.515, 86.56, 7.66, size=9,
+                font_family="Arial Narrow", h_align=align_l, v_align=align_t,
+                item_id="TXT_CATATAN_ISI",
+            )
+            self.add_label(
+                layout, pengesahan_txt,
+                511.0, 457.75, 118.0, 32.4, size=8, bold=True,
+                font_family="Arial Narrow", h_align=align_c, v_align=align_vc,
+                item_id="TXT_PENGESAHAN_FOOTER",
+            )
 
         manager.addLayout(layout)
 
@@ -1161,7 +1451,9 @@ class PetaDesaLayoutGenerator:
             try:
                 from pathlib import Path
 
-                Path(cfg["output_qpt"]).parent.mkdir(parents=True, exist_ok=True)
+                Path(cfg["output_qpt"]).parent.mkdir(
+                    parents=True, exist_ok=True
+                )
                 layout.saveAsTemplate(cfg["output_qpt"], QgsReadWriteContext())
             except Exception as exc:
                 LOGGER.warning("Simpan QPT: %s", exc)
@@ -1175,7 +1467,7 @@ class PetaDesaLayoutGenerator:
         return layout
 
     def _paper_and_geometry(self, config):
-        page_w, page_h, is_a0, is_real, generic = _resolve_paper(_as_dict(config))
+        page_w, page_h, is_a0, _, generic = _resolve_paper(_as_dict(config))
         geo = _resolve_geometry(page_w, page_h, is_a0, generic)
         return page_w, page_h, is_a0, geo
 
@@ -1183,12 +1475,14 @@ class PetaDesaLayoutGenerator:
 def generate_peta_desa_layout(iface, cfg=None):
     config = _as_dict(cfg)
     data = _normalise(config, *_paper_and_geometry(config))
-    engine = PetaDesaLayoutGenerator(project=QgsProject.instance(), iface=iface)
+    engine = PetaDesaLayoutGenerator(
+        project=QgsProject.instance(), iface=iface
+    )
     return engine.generate_layout(data)
 
 
 def _paper_and_geometry(config):
     data = _as_dict(config)
-    page_w, page_h, is_a0, is_real, generic = _resolve_paper(data)
+    page_w, page_h, is_a0, _, generic = _resolve_paper(data)
     geo = _resolve_geometry(page_w, page_h, is_a0, generic)
     return page_w, page_h, is_a0, geo
